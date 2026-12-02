@@ -1,151 +1,370 @@
-import { scanners, transactions } from '../data/mockData';
-import { useLanguage } from '../i18n';
+import { useAppData } from "../data/AppDataContext"
+import { useLanguage } from "../i18n"
 
-const wifiBars = (level: string) => {
-  if (level === 'N/A') return '—';
-  if (level === 'Excellent') return '████';
-  if (level === 'Good') return '███░';
-  return '██░░';
-};
+export default function IoTScanners() {
+  const { t } = useLanguage()
+  const { data, loading } = useAppData()
 
-export default function IoTScanner() {
-  const { t } = useLanguage();
+  const scanners = data.scanners
+  const recentTransactions = data.transactions.slice(0, 12)
+
   return (
-    <div className="flex flex-col gap-6">
-      {/* Scanner cards */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        {scanners.map((scanner) => (
-          <div
-            key={scanner.id}
-            className="rounded-2xl p-5"
-            style={{ background: 'var(--card)', border: '1px solid var(--border)' }}
-          >
-            <div className="flex items-center justify-between mb-4">
-              <div className="flex items-center gap-3">
-                <div
-                  className="w-10 h-10 rounded-xl flex items-center justify-center text-xl"
-                  style={{ background: 'var(--muted)' }}
-                >
-                  📡
-                </div>
-                <div>
-                  <div className="font-display font-semibold" style={{ color: 'var(--foreground)' }}>
-                    {scanner.name}
-                  </div>
-                  <div className="text-xs" style={{ color: 'var(--muted-foreground)' }}>
-                    {scanner.firmware}
-                  </div>
-                </div>
-              </div>
-              <span
-                className="text-xs px-3 py-1 rounded-full font-semibold"
-                style={scanner.status === 'online'
-                  ? { background: 'rgba(106,168,79,0.12)', color: 'var(--success)' }
-                  : { background: 'rgba(217,83,79,0.12)', color: 'var(--danger)' }}
-              >
-                {scanner.status === 'online' ? `● ${t('Online')}` : `● ${t('Offline')}`}
-              </span>
-            </div>
+    <div className="flex flex-col gap-5">
+      {/* Grid Kartu Scanner */}
+      {loading && scanners.length === 0 ? (
+        <div
+          className="rounded-2xl p-8 text-center text-xs"
+          style={{
+            background: "var(--card)",
+            border: "1px solid var(--border)",
+            color: "var(--muted-foreground)",
+          }}
+        >
+          {t("Loading...")}
+        </div>
+      ) : scanners.length === 0 ? (
+        <div
+          className="rounded-2xl p-8 text-center text-xs"
+          style={{
+            background: "var(--card)",
+            border: "1px solid var(--border)",
+            color: "var(--muted-foreground)",
+          }}
+        >
+          Belum ada data perangkat pemindai di tabel scanners.
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          {scanners.map((sc) => {
+            const isOnline = sc.status === "online"
 
-            {scanner.status === 'online' ? (
-              <div className="grid grid-cols-2 gap-2 mb-4">
-                {[
-                  { label: 'WiFi Signal', value: wifiBars(scanner.wifi), sub: scanner.wifi },
-                  { label: 'Last Scan', value: scanner.lastScan, sub: 'Today' },
-                  { label: 'Total Scans', value: scanner.totalScans.toString(), sub: 'Today' },
-                  { label: 'IP Address', value: scanner.ipAddress, sub: 'Local' },
-                  { label: 'Uptime', value: scanner.uptime, sub: 'Active' },
-                ].map((item) => (
-                  <div key={item.label} className="rounded-xl px-3 py-2.5" style={{ background: 'var(--muted)' }}>
-                    <div className="text-xs" style={{ color: 'var(--muted-foreground)' }}>{t(item.label)}</div>
-                    <div className="font-semibold text-sm font-body mt-0.5" style={{ color: 'var(--foreground)' }}>
-                      {item.value}
+            return (
+              <div
+                key={sc.id}
+                className="rounded-2xl p-5 flex flex-col gap-4 shadow-sm"
+                style={{
+                  background: "var(--card)",
+                  border: "1px solid var(--border)",
+                }}
+              >
+                {/* Header Perangkat */}
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-3">
+                    <div
+                      className="w-10 h-10 rounded-xl flex items-center justify-center text-base font-bold shrink-0"
+                      style={{
+                        background: isOnline
+                          ? "rgba(106, 168, 79, 0.14)"
+                          : "var(--muted)",
+                        color: isOnline
+                          ? "var(--success)"
+                          : "var(--muted-foreground)",
+                      }}
+                    >
+                      📡
+                    </div>
+                    <div>
+                      <h2
+                        className="font-display font-semibold text-base"
+                        style={{ color: "var(--foreground)" }}
+                      >
+                        {sc.name}
+                      </h2>
+                      <p
+                        className="text-xs"
+                        style={{ color: "var(--muted-foreground)" }}
+                      >
+                        {sc.version} • ID: {sc.id}
+                      </p>
                     </div>
                   </div>
-                ))}
-              </div>
-            ) : (
-              <div className="rounded-xl p-4 mb-4 text-center" style={{ background: 'var(--muted)' }}>
-                <p className="text-sm" style={{ color: 'var(--muted-foreground)' }}>
-                  {t('Last seen')}: {scanner.lastSeen}
-                </p>
-                <p className="text-xs mt-1" style={{ color: 'var(--danger)' }}>
-                  {t('Device is unreachable. Check power and network.')}
-                </p>
-              </div>
-            )}
 
-          </div>
-        ))}
-      </div>
+                  <span
+                    className="text-xs px-3 py-1 rounded-full font-semibold inline-flex items-center gap-1.5"
+                    style={
+                      isOnline
+                        ? {
+                            background: "rgba(106, 168, 79, 0.14)",
+                            color: "var(--success)",
+                          }
+                        : {
+                            background: "rgba(217, 83, 79, 0.13)",
+                            color: "var(--danger)",
+                          }
+                    }
+                  >
+                    <span
+                      className="w-2 h-2 rounded-full"
+                      style={{
+                        background: isOnline
+                          ? "var(--success)"
+                          : "var(--danger)",
+                      }}
+                    />
+                    {isOnline ? "Online" : "Offline"}
+                  </span>
+                </div>
 
-      {/* Live scan activity */}
-      <div
-        className="rounded-2xl p-5"
-        style={{ background: 'var(--card)', border: '1px solid var(--border)' }}
-      >
-        <div className="flex items-center gap-2 mb-4">
-          <div className="relative">
-            <div className="w-2.5 h-2.5 rounded-full bg-green-500"></div>
-            <div className="absolute inset-0 w-2.5 h-2.5 rounded-full bg-green-400 animate-ping opacity-75"></div>
-          </div>
-          <h2 className="font-display font-semibold text-base" style={{ color: 'var(--foreground)' }}>
-            {t('Live Scan Activity')}
-          </h2>
-        </div>
+                {/* Detail Perangkat */}
+                {isOnline ? (
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <div
+                      className="rounded-xl px-3.5 py-2.5"
+                      style={{
+                        background: "var(--muted)",
+                        border: "1px solid var(--border)",
+                      }}
+                    >
+                      <p
+                        className="text-[11px] font-medium"
+                        style={{ color: "var(--muted-foreground)" }}
+                      >
+                        Sinyal WiFi
+                      </p>
+                      <p
+                        className="text-sm font-semibold mt-0.5"
+                        style={{ color: "var(--foreground)" }}
+                      >
+                        {sc.wifiSignal}
+                      </p>
+                    </div>
 
-        <div className="flex flex-col gap-2">
-          {transactions.map((tx, i) => (
-            <div
-              key={tx.id}
-              className="flex items-start gap-4 px-4 py-3 rounded-xl transition-all"
-              style={{
-                background: i === 0 ? 'var(--muted)' : 'transparent',
-                border: i === 0 ? '1px solid var(--border)' : '1px solid transparent',
-              }}
-            >
-              <div className="flex flex-col items-center gap-1">
-                <div
-                  className="w-2 h-2 rounded-full mt-1"
-                  style={{ background: i === 0 ? 'var(--primary)' : 'var(--border)' }}
-                />
-                {i < transactions.length - 1 && (
-                  <div className="w-px flex-1 min-h-[20px]" style={{ background: 'var(--border)' }} />
+                    <div
+                      className="rounded-xl px-3.5 py-2.5"
+                      style={{
+                        background: "var(--muted)",
+                        border: "1px solid var(--border)",
+                      }}
+                    >
+                      <p
+                        className="text-[11px] font-medium"
+                        style={{ color: "var(--muted-foreground)" }}
+                      >
+                        Pemindaian Terakhir
+                      </p>
+                      <p
+                        className="text-sm font-semibold mt-0.5"
+                        style={{ color: "var(--foreground)" }}
+                      >
+                        {sc.lastScan}
+                      </p>
+                    </div>
+
+                    <div
+                      className="rounded-xl px-3.5 py-2.5"
+                      style={{
+                        background: "var(--muted)",
+                        border: "1px solid var(--border)",
+                      }}
+                    >
+                      <p
+                        className="text-[11px] font-medium"
+                        style={{ color: "var(--muted-foreground)" }}
+                      >
+                        Total Pemindaian
+                      </p>
+                      <p
+                        className="text-sm font-semibold mt-0.5"
+                        style={{ color: "var(--foreground)" }}
+                      >
+                        {sc.totalScans}
+                      </p>
+                    </div>
+
+                    <div
+                      className="rounded-xl px-3.5 py-2.5"
+                      style={{
+                        background: "var(--muted)",
+                        border: "1px solid var(--border)",
+                      }}
+                    >
+                      <p
+                        className="text-[11px] font-medium"
+                        style={{ color: "var(--muted-foreground)" }}
+                      >
+                        Alamat IP
+                      </p>
+                      <p
+                        className="text-sm font-semibold mt-0.5"
+                        style={{ color: "var(--foreground)" }}
+                      >
+                        {sc.ipAddress}
+                      </p>
+                    </div>
+
+                    <div
+                      className="rounded-xl px-3.5 py-2.5 col-span-2 sm:col-span-1"
+                      style={{
+                        background: "var(--muted)",
+                        border: "1px solid var(--border)",
+                      }}
+                    >
+                      <p
+                        className="text-[11px] font-medium"
+                        style={{ color: "var(--muted-foreground)" }}
+                      >
+                        Waktu Aktif
+                      </p>
+                      <p
+                        className="text-sm font-semibold mt-0.5"
+                        style={{ color: "var(--foreground)" }}
+                      >
+                        {sc.uptime}
+                      </p>
+                    </div>
+                  </div>
+                ) : (
+                  <div
+                    className="rounded-xl px-4 py-4 text-xs"
+                    style={{
+                      background: "var(--muted)",
+                      border: "1px solid var(--border)",
+                    }}
+                  >
+                    <p
+                      className="font-medium"
+                      style={{ color: "var(--muted-foreground)" }}
+                    >
+                      Terakhir terlihat: {sc.lastSeen}
+                    </p>
+                    <p
+                      className="mt-1"
+                      style={{ color: "var(--danger)" }}
+                    >
+                      Perangkat tidak dapat dijangkau. Periksa daya dan jaringan.
+                    </p>
+                  </div>
                 )}
               </div>
-              <div className="flex-1 min-w-0">
-                <div className="flex flex-wrap gap-2 items-center mb-1">
-                  <span className="text-xs font-mono" style={{ color: 'var(--muted-foreground)' }}>{tx.time}</span>
-                  <span
-                    className="text-xs px-2 py-0.5 rounded-full font-semibold"
-                    style={tx.type === 'in'
-                      ? { background: 'rgba(106,168,79,0.12)', color: 'var(--success)' }
-                      : { background: 'rgba(217,83,79,0.12)', color: 'var(--danger)' }}
-                  >
-                    Stock {tx.type.toUpperCase()}
-                  </span>
-                  {i === 0 && (
-                    <span className="text-xs px-2 py-0.5 rounded-full font-semibold"
-                      style={{ background: 'rgba(93,173,226,0.12)', color: 'var(--info)' }}>
-                      {t('New')}
-                    </span>
-                  )}
-                </div>
-                <div className="font-semibold text-sm font-body" style={{ color: 'var(--foreground)' }}>
-                  {tx.product}
-                </div>
-                <div className="flex flex-wrap gap-3 mt-1 text-xs" style={{ color: 'var(--muted-foreground)' }}>
-                  <span>Barcode: {tx.barcode.slice(0, 9)}...</span>
-                  <span style={{ color: tx.type === 'in' ? 'var(--success)' : 'var(--danger)', fontWeight: 600 }}>
-                    {tx.type === 'in' ? '+' : '-'}{tx.quantity} pcs
-                  </span>
-                  <span>{tx.scanner}</span>
-                </div>
-              </div>
-            </div>
-          ))}
+            )
+          })}
         </div>
+      )}
+
+      {/* Aktivitas Pemindaian Langsung (Sinkron dengan Transaksi & Produk) */}
+      <div
+        className="rounded-2xl p-5 shadow-sm"
+        style={{ background: "var(--card)", border: "1px solid var(--border)" }}
+      >
+        <div className="flex items-center justify-between gap-2 mb-4">
+          <div className="flex items-center gap-2">
+            <span
+              className="w-2.5 h-2.5 rounded-full"
+              style={{ background: "var(--success)" }}
+            />
+            <h3
+              className="font-display font-semibold text-base"
+              style={{ color: "var(--foreground)" }}
+            >
+              Aktivitas Pemindaian Langsung
+            </h3>
+          </div>
+          <span
+            className="text-xs"
+            style={{ color: "var(--muted-foreground)" }}
+          >
+            {recentTransactions.length} transaksi terbaru
+          </span>
+        </div>
+
+        {recentTransactions.length === 0 ? (
+          <p
+            className="text-xs py-6 text-center"
+            style={{ color: "var(--muted-foreground)" }}
+          >
+            Belum ada aktivitas pemindaian tercatat.
+          </p>
+        ) : (
+          <div className="flex flex-col divide-y" style={{ borderColor: "var(--border)" }}>
+            {recentTransactions.map((tx, idx) => {
+              const isOut = tx.type === "out"
+              const fullTime = tx.createdAt
+                ? new Date(tx.createdAt).toLocaleTimeString("id-ID", {
+                    hour: "2-digit",
+                    minute: "2-digit",
+                    second: "2-digit",
+                  })
+                : tx.time
+
+              return (
+                <div
+                  key={tx.id || `${tx.barcode}-${idx}`}
+                  className="py-3.5 flex items-center justify-between gap-3 flex-wrap"
+                >
+                  <div className="flex flex-col gap-1">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span
+                        className="text-xs font-mono"
+                        style={{ color: "var(--muted-foreground)" }}
+                      >
+                        {fullTime}
+                      </span>
+                      <span
+                        className="text-[11px] px-2 py-0.5 rounded-full font-semibold"
+                        style={
+                          isOut
+                            ? {
+                                background: "rgba(217, 83, 79, 0.12)",
+                                color: "var(--danger)",
+                              }
+                            : {
+                                background: "rgba(106, 168, 79, 0.14)",
+                                color: "var(--success)",
+                              }
+                        }
+                      >
+                        {isOut ? "Stock OUT" : "Stock IN"}
+                      </span>
+                      {idx === 0 && (
+                        <span
+                          className="text-[11px] px-2 py-0.5 rounded-full font-semibold"
+                          style={{
+                            background:
+                              "color-mix(in srgb, var(--primary) 14%, transparent)",
+                            color: "var(--primary)",
+                          }}
+                        >
+                          Baru
+                        </span>
+                      )}
+                    </div>
+
+                    <p
+                      className="text-sm font-semibold"
+                      style={{ color: "var(--foreground)" }}
+                    >
+                      {tx.product}
+                    </p>
+                    <p
+                      className="text-xs"
+                      style={{ color: "var(--muted-foreground)" }}
+                    >
+                      Barcode: {tx.barcode} • {tx.scanner}
+                    </p>
+                  </div>
+
+                  <div className="text-right">
+                    <span
+                      className="text-sm font-bold"
+                      style={{
+                        color: isOut ? "var(--danger)" : "var(--success)",
+                      }}
+                    >
+                      {isOut ? `-${tx.quantity} pcs` : `+${tx.quantity} pcs`}
+                    </span>
+                    <p
+                      className="text-[11px] mt-0.5"
+                      style={{ color: "var(--muted-foreground)" }}
+                    >
+                      Stok: {tx.prevStock} → {tx.currentStock}
+                    </p>
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+        )}
       </div>
     </div>
-  );
+  )
 }

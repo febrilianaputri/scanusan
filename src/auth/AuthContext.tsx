@@ -8,18 +8,9 @@ import {
 } from "react"
 import type { ReactNode } from "react"
 import type { AuthUser } from "../types"
-import {
-  onAuthStateChanged,
-  signInWithEmailAndPassword,
-  signOut,
-  updateProfile as updateFirebaseProfile,
-  setPersistence,
-  browserLocalPersistence,
-  browserSessionPersistence,
-} from "firebase/auth"
-import { doc, getDoc, setDoc, updateDoc } from "firebase/firestore"
-import { auth, db } from "../lib/firebase"
-import { migrateLegacyInventory } from "../lib/legacy-inventory"
+import { supabase } from "../lib/supabase"
+
+const LOCAL_SESSION_KEY = "kami_inventory_session_user"
 
 interface AuthContextValue {
   user: AuthUser | null
@@ -34,115 +25,225 @@ interface AuthContextValue {
 
 const AuthContext = createContext<AuthContextValue | null>(null)
 
+function readSavedSession(): AuthUser | null {
+  try {
+    const raw =
+      localStorage.getItem(LOCAL_SESSION_KEY) ??
+      sessionStorage.getItem(LOCAL_SESSION_KEY)
+    if (!raw) return null
+    return JSON.parse(raw) as AuthUser
+  } catch {
+    return null
+  }
+}
+
+function writeSavedSession(userData: AuthUser | null, remember: boolean) {
+  localStorage.removeItem(LOCAL_SESSION_KEY)
+  sessionStorage.removeItem(LOCAL_SESSION_KEY)
+  if (!userData) return
+
+  const serialized = JSON.stringify(userData)
+  if (remember) {
+    localStorage.setItem(LOCAL_SESSION_KEY, serialized)
+  } else {
+    sessionStorage.setItem(LOCAL_SESSION_KEY, serialized)
+  }
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null)
   const [checkingSession, setCheckingSession] = useState(true)
   const [connectionError, setConnectionError] = useState<string | null>(null)
 
-  // 1. Pantau status autentikasi Firebase secara real-time
-  useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
-      if (firebaseUser) {
-        try {
-          // Ambil detail profil/role pengguna dari Firestore
-          const userDocRef = doc(db, "users", firebaseUser.uid)
-          const userDoc = await getDoc(userDocRef)
+  const fetchUserProfile = async (supabaseUser: any): Promise<AuthUser> => {
+    try {
+      const { data: profileRow } = await supabase
+        .from("users")
+        .select("*")
+        .eq("id", supabaseUser.id)
+        .maybeSingle()
 
-          let userData: AuthUser
-
-          if (userDoc.exists()) {
-            userData = {
-              id: firebaseUser.uid,
-              email: firebaseUser.email || "",
-              name: firebaseUser.displayName || userDoc.data().name || "User",
-              role: userDoc.data().role || "staff",
-              phone: userDoc.data().phone || "",
-              position: userDoc.data().position || "",
-              department: userDoc.data().department || "",
-            }
-          } else {
-            // Jika dokumen user di Firestore belum ada, buat dokumen default
-            userData = {
-              id: firebaseUser.uid,
-              email: firebaseUser.email || "",
-              name: firebaseUser.displayName || "User",
-              role: "admin", // default role untuk user pertama
-              phone: "",
-              position: "",
-              department: "",
-            }
-            await setDoc(userDocRef, userData)
-          }
-
-          if (userData.role === "admin") {
-            try {
-              await migrateLegacyInventory()
-            } catch (error) {
-              console.error(
-                "Legacy inventory migration could not be completed:",
-                error,
-              )
-            }
-          }
-
-          setUser(userData)
-          setConnectionError(null)
-        } catch (error) {
-          console.error("Error fetching user data from Firestore:", error)
-          setConnectionError("Gagal mengambil data profil dari Firebase Firestore.")
+      if (profileRow) {
+        return {
+          id: String(profileRow.id || supabaseUser.id),
+          email: supabaseUser.email || profileRow.email || "",
+          name: profileRow.name || supabaseUser.user_metadata?.name || "User",
+          role:
+            String(profileRow.role).toLowerCase() === "operator"
+              ? "operator"
+              : "admin",
+          phone: profileRow.phone || "",
+          position: profileRow.position || "",
+          department: profileRow.department || "",
         }
+      }
+
+      const fallbackRole = supabaseUser.user_metadata?.role || "admin"
+      const defaultUser: AuthUser = {
+        id: supabaseUser.id,
+        email: supabaseUser.email || "",
+        name: supabaseUser.user_metadata?.name || "Administrator",
+        role:
+          String(fallbackRole).toLowerCase() === "operator"
+            ? "operator"
+            : "admin",
+        phone: "",
+        position: "",
+        department: "",
+      }
+
+      await supabase.from("users").upsert({
+        id: defaultUser.id,
+        name: defaultUser.name,
+        email: defaultUser.email,
+        role: defaultUser.role,
+      })
+
+      return defaultUser
+    } catch (err) {
+      console.error("Error fetching user profile from Supabase:", err)
+      return {
+        id: supabaseUser.id,
+        email: supabaseUser.email || "",
+        name: supabaseUser.user_metadata?.name || "User",
+        role: "admin",
+        phone: "",
+        position: "",
+        department: "",
+      }
+    }
+  }
+
+  useEffect(() => {
+    let active = true
+
+    supabase.auth.getSession().then(async ({ data: { session } }) => {
+      if (!active) return
+      if (session?.user) {
+        const userData = await fetchUserProfile(session.user)
+        if (!active) return
+        setUser(userData)
+        writeSavedSession(userData, true)
       } else {
-        setUser(null)
+        const saved = readSavedSession()
+        setUser(saved)
       }
       setCheckingSession(false)
     })
 
-    return () => unsubscribe()
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange(async (_event, session) => {
+      if (!active) return
+      if (session?.user) {
+        const userData = await fetchUserProfile(session.user)
+        if (!active) return
+        setUser(userData)
+        writeSavedSession(userData, true)
+      } else {
+        const saved = readSavedSession()
+        setUser(saved)
+      }
+      setCheckingSession(false)
+    })
+
+    return () => {
+      active = false
+      subscription.unsubscribe()
+    }
   }, [])
 
-  // 2. Login menggunakan Firebase Auth
   const login = useCallback(
     async (email: string, password: string, remember: boolean) => {
       setConnectionError(null)
-      // Atur apakah login diingat permanen (Local) atau hanya per sesi browser (Session)
-      await setPersistence(
-        auth,
-        remember ? browserLocalPersistence : browserSessionPersistence,
-      )
+      const cleanEmail = email.trim().toLowerCase()
 
-      await signInWithEmailAndPassword(auth, email, password)
+      // 1. Coba login lewat Supabase Auth dulu (kalau akun memang ada di Authentication)
+      const { data: authRes, error: authErr } =
+        await supabase.auth.signInWithPassword({
+          email: cleanEmail,
+          password,
+        })
+
+      if (!authErr && authRes.user) {
+        const userData = await fetchUserProfile(authRes.user)
+        setUser(userData)
+        writeSavedSession(userData, remember)
+        return
+      }
+
+      // 2. Fallback: cek langsung ke tabel public.users (untuk user yang ditambah dari web)
+      const { data: dbUser, error: dbErr } = await supabase
+        .from("users")
+        .select("*")
+        .ilike("email", cleanEmail)
+        .maybeSingle()
+
+      if (dbErr || !dbUser) {
+        throw new Error(authErr?.message || "Email atau kata sandi salah.")
+      }
+
+      if (!dbUser.password || String(dbUser.password) !== password) {
+        throw new Error("Email atau kata sandi salah.")
+      }
+
+      const dbUserData: AuthUser = {
+        id: String(dbUser.id),
+        email: String(dbUser.email || cleanEmail),
+        name: String(dbUser.name || "Operator"),
+        role:
+          String(dbUser.role).toLowerCase() === "operator"
+            ? "operator"
+            : "admin",
+        phone: String(dbUser.phone || ""),
+        position: String(dbUser.position || ""),
+        department: String(dbUser.department || ""),
+      }
+
+      setUser(dbUserData)
+      writeSavedSession(dbUserData, remember)
     },
-    [],
+    []
   )
 
-  // 3. Logout menggunakan Firebase Auth
   const logout = useCallback(async () => {
-    await signOut(auth)
+    await supabase.auth.signOut()
+    writeSavedSession(null, false)
     setUser(null)
     setConnectionError(null)
   }, [])
 
-  // 4. Update Profile menggunakan Firebase & Firestore
   const updateProfile = useCallback(
     async (
       profile: Pick<AuthUser, "name" | "phone" | "position" | "department">,
     ) => {
-      if (!auth.currentUser) return
+      if (!user) return
 
-      // Update display name di Firebase Auth
-      if (profile.name) {
-        await updateFirebaseProfile(auth.currentUser, {
-          displayName: profile.name,
+      const {
+        data: { session },
+      } = await supabase.auth.getSession()
+
+      if (session?.user && profile.name) {
+        await supabase.auth.updateUser({
+          data: { name: profile.name },
         })
       }
 
-      // Update detail profil tambahan di Firestore
-      const userDocRef = doc(db, "users", auth.currentUser.uid)
-      await updateDoc(userDocRef, profile)
+      await supabase
+        .from("users")
+        .update({
+          name: profile.name,
+          phone: profile.phone,
+          position: profile.position,
+          department: profile.department,
+        })
+        .eq("id", user.id)
 
-      setUser((prev) => (prev ? { ...prev, ...profile } : null))
+      const updated: AuthUser = { ...user, ...profile }
+      setUser(updated)
+      writeSavedSession(updated, true)
     },
-    [],
+    [user]
   )
 
   const value = useMemo(
@@ -154,7 +255,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       logout,
       updateProfile,
     }),
-    [user, checkingSession, connectionError, login, logout, updateProfile],
+    [user, checkingSession, connectionError, login, logout, updateProfile]
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

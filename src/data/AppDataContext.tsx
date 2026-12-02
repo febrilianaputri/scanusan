@@ -11,11 +11,25 @@ import { supabase } from "../lib/supabase"
 import { useAuth } from "../auth/AuthContext"
 import type { Product, Supplier, Transaction, User } from "../types"
 
+export interface IoTScanner {
+  id: string
+  name: string
+  version: string
+  status: "online" | "offline"
+  wifiSignal: string
+  lastScan: string
+  totalScans: number
+  ipAddress: string
+  uptime: string
+  lastSeen: string
+}
+
 interface AppData {
   products: Product[]
   transactions: Transaction[]
   suppliers: Supplier[]
   users: User[]
+  scanners: IoTScanner[]
 }
 
 interface AppDataContextValue {
@@ -32,6 +46,7 @@ const emptyData: AppData = {
   transactions: [],
   suppliers: [],
   users: [],
+  scanners: [],
 }
 
 const AppDataContext = createContext<AppDataContextValue | null>(null)
@@ -146,31 +161,95 @@ function mapProductToDb(item: Product, suppliers: Supplier[] = []) {
   }
 }
 
-// --- HELPER MAPPING TRANSACTION ---
-function mapTransactionFromDb(row: Record<string, unknown>): Transaction {
-  const createdAtVal = String(
-    row.created_at ?? row.createdAt ?? new Date().toISOString()
-  )
-  const timeVal = row.time
-    ? String(row.time)
-    : new Date(createdAtVal).toLocaleTimeString("id-ID", {
-        hour: "2-digit",
-        minute: "2-digit",
-      })
-
-  return {
-    id: String(row.id ?? ""),
-    time: timeVal,
-    createdAt: createdAtVal,
-    barcode: String(row.barcode ?? ""),
-    product: String(row.product ?? row.product_name ?? row.productName ?? ""),
-    type: (row.tx_type ?? row.type ?? "in") === "out" ? "out" : "in",
-    quantity: Number(row.quantity ?? 0),
-    prevStock: Number(row.prev_stock ?? row.prevStock ?? 0),
-    currentStock: Number(row.current_stock ?? row.currentStock ?? 0),
-    scanner: String(row.scanner ?? row.scanner_id ?? row.scannerId ?? "Scanner-01"),
-    user: String(row.user ?? row.user_name ?? row.userName ?? "Admin"),
+function findMatchingProduct(
+  row: Record<string, unknown>,
+  products: Product[]
+): Product | undefined {
+  const productId = String(row.product_id ?? row.productId ?? "").trim()
+  if (productId) {
+    const byId = products.find((p) => String(p.id) === productId)
+    if (byId) return byId
   }
+
+  const code = String(row.barcode ?? row.sku ?? "")
+    .trim()
+    .toLowerCase()
+  if (!code) return undefined
+
+  return products.find((p) => {
+    const rec = p as unknown as Record<string, unknown>
+    const candidates = [p.barcode, rec.sku, p.id]
+      .map((v) => String(v ?? "").trim().toLowerCase())
+      .filter(Boolean)
+    return candidates.includes(code)
+  })
+}
+
+// --- HELPER MAPPING & ENRICH TRANSACTIONS WITH INVENTORY STOCK ---
+function enrichTransactionsWithProducts(
+  rows: Record<string, unknown>[],
+  products: Product[]
+): Transaction[] {
+  const runningStockByProductId = new Map<string, number>()
+  for (const p of products) {
+    runningStockByProductId.set(String(p.id), Number(p.currentStock ?? 0))
+  }
+
+  return rows.map((row) => {
+    const createdAtVal = String(
+      row.created_at ?? row.createdAt ?? new Date().toISOString()
+    )
+    const timeVal = row.time
+      ? String(row.time)
+      : new Date(createdAtVal).toLocaleTimeString("id-ID", {
+          hour: "2-digit",
+          minute: "2-digit",
+        })
+
+    const matchedProduct = findMatchingProduct(row, products)
+    const barcodeVal = String(row.barcode ?? matchedProduct?.barcode ?? "").trim()
+    const productNameVal = String(
+      matchedProduct?.name ??
+        row.product ??
+        row.product_name ??
+        row.productName ??
+        barcodeVal ??
+        "-"
+    )
+    const txType: "in" | "out" =
+      (row.tx_type ?? row.type ?? "in") === "out" ? "out" : "in"
+    const qty = Math.abs(Number(row.quantity ?? 0))
+
+    let prevStock = Number(row.prev_stock ?? row.prevStock ?? 0)
+    let currentStock = Number(row.current_stock ?? row.currentStock ?? 0)
+
+    if (matchedProduct) {
+      const pid = String(matchedProduct.id)
+      const afterTx =
+        runningStockByProductId.get(pid) ?? Number(matchedProduct.currentStock ?? 0)
+      const beforeTx = txType === "in" ? afterTx - qty : afterTx + qty
+
+      currentStock = afterTx
+      prevStock = beforeTx
+      runningStockByProductId.set(pid, beforeTx)
+    }
+
+    return {
+      id: String(row.id ?? ""),
+      time: timeVal,
+      createdAt: createdAtVal,
+      barcode: barcodeVal,
+      product: productNameVal,
+      type: txType,
+      quantity: qty,
+      prevStock,
+      currentStock,
+      scanner: String(
+        row.scanner ?? row.scanner_id ?? row.scannerId ?? "Scanner-01"
+      ),
+      user: String(row.user ?? row.user_name ?? row.userName ?? "Admin"),
+    }
+  })
 }
 
 function mapTransactionToDb(tx: Transaction) {
@@ -189,6 +268,84 @@ function mapTransactionToDb(tx: Transaction) {
     source: t.source ? String(t.source) : "web",
     created_at: createdAtVal,
   }
+}
+
+// --- HELPER MAPPING SCANNER + SINKRON TRANSAKSI ---
+function buildScannersFromDb(
+  rows: Record<string, unknown>[],
+  transactions: Transaction[]
+): IoTScanner[] {
+  const txByScanner = new Map<string, Transaction[]>()
+  for (const tx of transactions) {
+    const key = String(tx.scanner || "Scanner-01").trim()
+    const list = txByScanner.get(key) ?? []
+    list.push(tx)
+    txByScanner.set(key, list)
+  }
+
+  return rows.map((row, idx) => {
+    const id = String(row.id ?? row.scanner_id ?? `Scanner-0${idx + 1}`)
+    const name = String(row.name ?? id)
+    const version = String(row.firmware_version ?? row.version ?? "v1.0.0")
+    const rawStatus = String(row.status ?? "offline").toLowerCase()
+    const status: "online" | "offline" =
+      rawStatus === "online" || rawStatus === "active" ? "online" : "offline"
+
+    const scannerTxs = txByScanner.get(id) ?? txByScanner.get(name) ?? []
+    const latestTx = scannerTxs[0]
+
+    const latestTxTime = latestTx?.createdAt
+      ? new Date(latestTx.createdAt).toLocaleTimeString("id-ID", {
+          hour: "2-digit",
+          minute: "2-digit",
+          second: "2-digit",
+        })
+      : "-"
+
+    const dbLastScan = row.last_scan ?? row.lastScan ?? row.last_seen
+    const lastScan = latestTx
+      ? latestTxTime
+      : dbLastScan
+      ? String(dbLastScan)
+      : "-"
+
+    const dbTotal = Number(row.total_scans ?? row.totalScans ?? 0)
+    const totalScans = scannerTxs.length > 0 ? scannerTxs.length : dbTotal
+
+    const wifiRaw =
+      row.wifi_signal ?? row.wifiSignal ?? row.rssi ?? row.signal ?? ""
+    const wifiSignal =
+      String(wifiRaw).trim() !== ""
+        ? String(wifiRaw)
+        : status === "online"
+        ? "Terhubung"
+        : "-"
+
+    const ipRaw = row.ip_address ?? row.ipAddress ?? row.ip ?? ""
+    const ipAddress = String(ipRaw).trim() !== "" ? String(ipRaw) : "-"
+
+    const uptimeRaw = row.uptime ?? row.active_time ?? ""
+    const uptime = String(uptimeRaw).trim() !== "" ? String(uptimeRaw) : "-"
+
+    const lastSeenRaw = row.last_seen ?? row.lastSeen ?? row.updated_at ?? ""
+    const lastSeen =
+      String(lastSeenRaw).trim() !== ""
+        ? new Date(String(lastSeenRaw)).toLocaleString("id-ID")
+        : "Belum ada aktivitas"
+
+    return {
+      id,
+      name,
+      version,
+      status,
+      wifiSignal,
+      lastScan,
+      totalScans,
+      ipAddress,
+      uptime,
+      lastSeen,
+    }
+  })
 }
 
 // --- HELPER MAPPING SUPPLIER ---
@@ -217,13 +374,23 @@ function mapSupplierToDb(item: Supplier) {
 
 // --- HELPER MAPPING USER ---
 function mapUserFromDb(row: Record<string, unknown>): User {
+  const rawRole = String(row.role ?? "admin").toLowerCase()
   return {
     id: String(row.id ?? ""),
     name: String(row.name ?? ""),
     email: String(row.email ?? ""),
-    role: row.role === "operator" ? "operator" : "admin",
+    role: rawRole === "operator" ? "operator" : "admin",
     status: row.status === "inactive" ? "inactive" : "active",
     lastActivity: String(row.last_activity ?? row.lastActivity ?? "-"),
+  }
+}
+
+function mapUserToDb(item: User) {
+  return {
+    id: String(item.id),
+    name: String(item.name ?? ""),
+    email: String(item.email ?? ""),
+    role: item.role === "operator" ? "operator" : "admin",
   }
 }
 
@@ -235,21 +402,25 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
   const [error, setError] = useState<string | null>(null)
   const latestData = useRef(data)
 
+  const isAdmin = String(user?.role ?? "").toLowerCase() === "admin"
+
   const fetchAllData = useCallback(async (showLoading = false) => {
     if (showLoading) setLoading(true)
 
     try {
-      const [productsRes, transactionsRes, suppliersRes] = await Promise.all([
-        supabase
-          .from("products")
-          .select("*, suppliers(id, name)")
-          .order("name", { ascending: true }),
-        supabase
-          .from("transactions")
-          .select("*")
-          .order("created_at", { ascending: false }),
-        supabase.from("suppliers").select("*").order("name", { ascending: true }),
-      ])
+      const [productsRes, transactionsRes, suppliersRes, scannersRes] =
+        await Promise.all([
+          supabase
+            .from("products")
+            .select("*, suppliers(id, name)")
+            .order("name", { ascending: true }),
+          supabase
+            .from("transactions")
+            .select("*")
+            .order("created_at", { ascending: false }),
+          supabase.from("suppliers").select("*").order("name", { ascending: true }),
+          supabase.from("scanners").select("*").order("id", { ascending: true }),
+        ])
 
       if (productsRes.error) throw productsRes.error
       if (transactionsRes.error) throw transactionsRes.error
@@ -260,15 +431,28 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
             mapSupplierFromDb(row as Record<string, unknown>)
           )
 
+      const mappedProducts: Product[] = (productsRes.data ?? []).map((row) =>
+        mapProductFromDb(row as Record<string, unknown>, mappedSuppliers)
+      )
+
+      const enrichedTransactions = enrichTransactionsWithProducts(
+        (transactionsRes.data ?? []) as Record<string, unknown>[],
+        mappedProducts
+      )
+
+      const mappedScanners: IoTScanner[] = scannersRes.error
+        ? latestData.current.scanners
+        : buildScannersFromDb(
+            (scannersRes.data ?? []) as Record<string, unknown>[],
+            enrichedTransactions
+          )
+
       const nextData: AppData = {
-        products: (productsRes.data ?? []).map((row) =>
-          mapProductFromDb(row as Record<string, unknown>, mappedSuppliers)
-        ),
-        transactions: (transactionsRes.data ?? []).map((row) =>
-          mapTransactionFromDb(row as Record<string, unknown>)
-        ),
+        products: mappedProducts,
+        transactions: enrichedTransactions,
         suppliers: mappedSuppliers,
         users: latestData.current.users,
+        scanners: mappedScanners,
       }
 
       latestData.current = nextData
@@ -282,7 +466,6 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
     }
   }, [])
 
-  // 1. Muat awal & dengarkan perubahan real-time dari Supabase
   useEffect(() => {
     fetchAllData(true)
 
@@ -309,6 +492,13 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
           fetchAllData(false)
         }
       )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "scanners" },
+        () => {
+          fetchAllData(false)
+        }
+      )
       .subscribe()
 
     return () => {
@@ -316,9 +506,8 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
     }
   }, [fetchAllData])
 
-  // 2. Ambil data users dari tabel 'users' jika pengguna adalah admin
   const refreshUsers = useCallback(async () => {
-    if (user?.role !== "admin") return
+    if (!isAdmin) return
 
     try {
       const { data: userRows, error: userError } = await supabase
@@ -327,24 +516,57 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
 
       if (userError) throw userError
 
-      const userList = (userRows ?? []).map((row) =>
+      let userList = (userRows ?? []).map((row) =>
         mapUserFromDb(row as Record<string, unknown>)
       )
+
+      if (user && user.email) {
+        const currentUserExists = userList.some(
+          (u) =>
+            u.id === String(user.id) ||
+            u.email.trim().toLowerCase() === user.email.trim().toLowerCase()
+        )
+
+        if (!currentUserExists) {
+          const adminUser: User = {
+            id: String(user.id || `usr-admin-${Date.now()}`),
+            name: user.name || "Administrator",
+            email: user.email,
+            role:
+              String(user.role).toLowerCase() === "operator"
+                ? "operator"
+                : "admin",
+            status: "active",
+            lastActivity: "Active session",
+          }
+
+          const { error: insertErr } = await supabase.from("users").upsert({
+            id: adminUser.id,
+            name: adminUser.name,
+            email: adminUser.email,
+            role: adminUser.role,
+          })
+
+          if (!insertErr) {
+            userList = [adminUser, ...userList]
+          }
+        }
+      }
+
       const nextData = { ...latestData.current, users: userList }
       latestData.current = nextData
       setDataState(nextData)
     } catch (err) {
-      console.error("Error fetching users from Supabase:", err)
+      console.error("Error fetching/syncing users with Supabase:", err)
     }
-  }, [user?.role])
+  }, [isAdmin, user])
 
   useEffect(() => {
-    if (user?.role === "admin") {
+    if (isAdmin) {
       refreshUsers()
     }
-  }, [user?.role, refreshUsers])
+  }, [isAdmin, refreshUsers])
 
-  // 3. Simpan perubahan data ke Supabase PostgreSQL
   const setData: Dispatch<SetStateAction<AppData>> = useCallback(
     async (action) => {
       const prevData = latestData.current
@@ -363,7 +585,6 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
         return validBarcodes.has(code)
       })
 
-      // Kosongkan supplier di produk jika pemasok tersebut dihapus
       const validSupplierNames = new Set(
         nextData.suppliers.map((s) => s.name.trim().toLowerCase())
       )
@@ -385,7 +606,6 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
       setDataState(finalData)
 
       try {
-        // A. Hapus data yang dihapus terlebih dahulu
         const nextProductIds = new Set(finalData.products.map((p) => p.id))
         const removedProductIds = prevData.products
           .filter((p) => !nextProductIds.has(p.id))
@@ -425,7 +645,19 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
           if (delSupErr) throw delSupErr
         }
 
-        // B. Upsert data yang tersisa/diubah (suppliers dulu, lalu products, lalu transactions)
+        const nextUserIds = new Set(finalData.users.map((u) => u.id))
+        const removedUserIds = prevData.users
+          .filter((u) => !nextUserIds.has(u.id) && Boolean(u.id))
+          .map((u) => u.id)
+
+        if (removedUserIds.length > 0) {
+          const { error: delUserErr } = await supabase
+            .from("users")
+            .delete()
+            .in("id", removedUserIds)
+          if (delUserErr) throw delUserErr
+        }
+
         if (finalData.suppliers.length > 0) {
           const { error: supErr } = await supabase
             .from("suppliers")
@@ -454,6 +686,15 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
               onConflict: "id",
             })
           if (txErr) throw txErr
+        }
+
+        if (finalData.users.length > 0) {
+          const { error: usrErr } = await supabase
+            .from("users")
+            .upsert(finalData.users.map(mapUserToDb), {
+              onConflict: "id",
+            })
+          if (usrErr && usrErr.code !== "42P01") throw usrErr
         }
 
         setError(null)
