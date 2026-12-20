@@ -10,7 +10,6 @@ export default function IoTScanners() {
 
   return (
     <div className="flex flex-col gap-5">
-      {/* Grid Kartu Scanner */}
       {loading && scanners.length === 0 ? (
         <div
           className="rounded-2xl p-8 text-center text-xs"
@@ -31,7 +30,7 @@ export default function IoTScanners() {
             color: "var(--muted-foreground)",
           }}
         >
-          Belum ada data perangkat pemindai di tabel scanners.
+          {t("No scanner devices found in scanners table.")}
         </div>
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
@@ -47,7 +46,6 @@ export default function IoTScanners() {
                   border: "1px solid var(--border)",
                 }}
               >
-                {/* Header Perangkat */}
                 <div className="flex items-center justify-between gap-3">
                   <div className="flex items-center gap-3">
                     <div
@@ -101,11 +99,10 @@ export default function IoTScanners() {
                           : "var(--danger)",
                       }}
                     />
-                    {isOnline ? "Online" : "Offline"}
+                    {t(isOnline ? "Online" : "Offline")}
                   </span>
                 </div>
 
-                {/* Detail Perangkat */}
                 {isOnline ? (
                   <div className="grid grid-cols-2 gap-2.5">
                     <div
@@ -119,13 +116,13 @@ export default function IoTScanners() {
                         className="text-[11px] font-medium"
                         style={{ color: "var(--muted-foreground)" }}
                       >
-                        Sinyal WiFi
+                        {t("WiFi Signal")}
                       </p>
                       <p
                         className="text-sm font-semibold mt-0.5"
                         style={{ color: "var(--foreground)" }}
                       >
-                        {sc.wifiSignal}
+                        {t(sc.wifiSignal)}
                       </p>
                     </div>
 
@@ -140,7 +137,7 @@ export default function IoTScanners() {
                         className="text-[11px] font-medium"
                         style={{ color: "var(--muted-foreground)" }}
                       >
-                        Pemindaian Terakhir
+                        {t("Last Scan")}
                       </p>
                       <p
                         className="text-sm font-semibold mt-0.5"
@@ -161,7 +158,7 @@ export default function IoTScanners() {
                         className="text-[11px] font-medium"
                         style={{ color: "var(--muted-foreground)" }}
                       >
-                        Total Pemindaian
+                        {t("Total Scans")}
                       </p>
                       <p
                         className="text-sm font-semibold mt-0.5"
@@ -182,7 +179,7 @@ export default function IoTScanners() {
                         className="text-[11px] font-medium"
                         style={{ color: "var(--muted-foreground)" }}
                       >
-                        Alamat IP
+                        {t("IP Address")}
                       </p>
                       <p
                         className="text-sm font-semibold mt-0.5"
@@ -203,7 +200,7 @@ export default function IoTScanners() {
                         className="text-[11px] font-medium"
                         style={{ color: "var(--muted-foreground)" }}
                       >
-                        Waktu Aktif
+                        {t("Uptime")}
                       </p>
                       <p
                         className="text-sm font-semibold mt-0.5"
@@ -225,13 +222,10 @@ export default function IoTScanners() {
                       className="font-medium"
                       style={{ color: "var(--muted-foreground)" }}
                     >
-                      Terakhir terlihat: {sc.lastSeen}
+                      {t("Last seen")}: {sc.lastSeen}
                     </p>
-                    <p
-                      className="mt-1"
-                      style={{ color: "var(--danger)" }}
-                    >
-                      Perangkat tidak dapat dijangkau. Periksa daya dan jaringan.
+                    <p className="mt-1" style={{ color: "var(--danger)" }}>
+                      {t("Device is unreachable. Check power and network.")}
                     </p>
                   </div>
                 )}
@@ -241,7 +235,6 @@ export default function IoTScanners() {
         </div>
       )}
 
-      {/* Aktivitas Pemindaian Langsung (Sinkron dengan Transaksi & Produk) */}
       <div
         className="rounded-2xl p-5 shadow-sm"
         style={{ background: "var(--card)", border: "1px solid var(--border)" }}
@@ -256,14 +249,14 @@ export default function IoTScanners() {
               className="font-display font-semibold text-base"
               style={{ color: "var(--foreground)" }}
             >
-              Aktivitas Pemindaian Langsung
+              {t("Live Scan Activity")}
             </h3>
           </div>
           <span
             className="text-xs"
             style={{ color: "var(--muted-foreground)" }}
           >
-            {recentTransactions.length} transaksi terbaru
+            {recentTransactions.length} {t("recent transactions")}
           </span>
         </div>
 
@@ -272,10 +265,13 @@ export default function IoTScanners() {
             className="text-xs py-6 text-center"
             style={{ color: "var(--muted-foreground)" }}
           >
-            Belum ada aktivitas pemindaian tercatat.
+            {t("No scan activity recorded yet.")}
           </p>
         ) : (
-          <div className="flex flex-col divide-y" style={{ borderColor: "var(--border)" }}>
+          <div
+            className="flex flex-col divide-y"
+            style={{ borderColor: "var(--border)" }}
+          >
             {recentTransactions.map((tx, idx) => {
               const isOut = tx.type === "out"
               const fullTime = tx.createdAt
@@ -313,7 +309,7 @@ export default function IoTScanners() {
                               }
                         }
                       >
-                        {isOut ? "Stock OUT" : "Stock IN"}
+                        {t(isOut ? "Stock OUT" : "Stock IN")}
                       </span>
                       {idx === 0 && (
                         <span
@@ -324,7 +320,7 @@ export default function IoTScanners() {
                             color: "var(--primary)",
                           }}
                         >
-                          Baru
+                          {t("New")}
                         </span>
                       )}
                     </div>
@@ -339,7 +335,7 @@ export default function IoTScanners() {
                       className="text-xs"
                       style={{ color: "var(--muted-foreground)" }}
                     >
-                      Barcode: {tx.barcode} • {tx.scanner}
+                      {t("Barcode")}: {tx.barcode} • {tx.scanner}
                     </p>
                   </div>
 
@@ -356,7 +352,7 @@ export default function IoTScanners() {
                       className="text-[11px] mt-0.5"
                       style={{ color: "var(--muted-foreground)" }}
                     >
-                      Stok: {tx.prevStock} → {tx.currentStock}
+                      {t("Stock")}: {tx.prevStock} → {tx.currentStock}
                     </p>
                   </div>
                 </div>

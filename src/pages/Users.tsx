@@ -120,11 +120,11 @@ function ResetPasswordModal({ user, onClose }: ResetPasswordModalProps) {
   const handleReset = () => {
     setError("")
     if (password.length < 12) {
-      setError("Kata sandi minimal 12 karakter.")
+      setError("Password must be at least 12 characters.")
       return
     }
     if (password !== confirmPassword) {
-      setError("Konfirmasi kata sandi tidak cocok.")
+      setError("Password confirmation does not match.")
       return
     }
     alert(t("Password successfully reset for {name}").replace("{name}", user.name))
@@ -282,7 +282,7 @@ function ConfirmDeleteModal({
               className="font-display font-semibold text-base"
               style={{ color: "var(--foreground)" }}
             >
-              {t("Hapus Pengguna")} — {user.name}
+              {t("Delete User")} — {user.name}
             </h2>
           </div>
           <button
@@ -295,10 +295,10 @@ function ConfirmDeleteModal({
         </div>
         <div className="px-6 py-5">
           <p className="text-sm leading-relaxed" style={{ color: "var(--foreground)" }}>
-            Apakah Anda yakin ingin menghapus pengguna <strong>{user.name}</strong> secara permanen dari database?
+            {t("Are you sure you want to permanently delete this user from the database?")}
           </p>
-          <p className="text-xs mt-2" style={{ color: "var(--muted-foreground)" }}>
-            {user.email} • {user.role === "admin" ? t("Admin") : t("Operator")}
+          <p className="text-xs mt-2 font-semibold" style={{ color: "var(--foreground)" }}>
+            {user.name} ({user.email} • {t(user.role === "admin" ? "Admin" : "Operator")})
           </p>
         </div>
         <div
@@ -324,7 +324,7 @@ function ConfirmDeleteModal({
             className="flex-1 py-2.5 rounded-xl text-sm font-semibold font-body text-white transition-opacity hover:opacity-90"
             style={{ background: "var(--danger)" }}
           >
-            Hapus Permanen
+            {t("Delete Permanently")}
           </button>
         </div>
       </div>
@@ -333,7 +333,7 @@ function ConfirmDeleteModal({
 }
 
 export default function Users({ role }: { role: UserRole }) {
-  const { t } = useLanguage()
+  const { t, language } = useLanguage()
   const { data, setData, refreshUsers, loading } = useAppData()
   const { user: authUser } = useAuth()
 
@@ -379,7 +379,7 @@ export default function Users({ role }: { role: UserRole }) {
     const newRole = form.get("role") as "admin" | "operator"
 
     if (!name || !email || password.length < 12) {
-      setError("Periksa data. Kata sandi minimal 12 karakter.")
+      setError("Password must be at least 12 characters.")
       return
     }
 
@@ -395,7 +395,7 @@ export default function Users({ role }: { role: UserRole }) {
 
     if (dbErr) {
       console.error("Gagal menyimpan profil ke public.users:", dbErr)
-      setError("Gagal menyimpan pengguna baru ke database.")
+      setError("The account could not be created.")
       return
     }
 
@@ -404,7 +404,11 @@ export default function Users({ role }: { role: UserRole }) {
     formElement.reset()
     setShowAddForm(false)
     setError("")
-    setNotice(`Pengguna baru ${name} (${email}) berhasil dibuat dan siap login.`)
+    setNotice(
+      language === "id"
+        ? `Pengguna baru ${name} (${email}) berhasil dibuat dan siap login.`
+        : `New user ${name} (${email}) created and ready to sign in.`
+    )
     setTimeout(() => setNotice(""), 3500)
   }
 
@@ -429,7 +433,7 @@ export default function Users({ role }: { role: UserRole }) {
 
     if (delErr) {
       console.error("Gagal menghapus pengguna dari Supabase:", delErr)
-      alert("Gagal menghapus pengguna dari database.")
+      alert(t("The server is having problems. Please try again later."))
       return
     }
 
@@ -438,7 +442,11 @@ export default function Users({ role }: { role: UserRole }) {
       users: current.users.filter((item) => item.id !== targetUser.id),
     }))
 
-    setNotice(`Pengguna ${targetUser.name} berhasil dihapus.`)
+    setNotice(
+      language === "id"
+        ? `Pengguna ${targetUser.name} berhasil dihapus.`
+        : `User ${targetUser.name} has been deleted.`
+    )
     setTimeout(() => setNotice(""), 3500)
   }
 
@@ -670,10 +678,8 @@ export default function Users({ role }: { role: UserRole }) {
                 data.users.map((u) => {
                   const activityLabel =
                     u.lastActivity && u.lastActivity !== "-"
-                      ? u.lastActivity
-                      : u.status === "active"
-                      ? "Active session"
-                      : "Inactive"
+                      ? t(u.lastActivity)
+                      : t(u.status === "active" ? "Active session" : "Inactive")
 
                   return (
                     <tr
@@ -778,7 +784,7 @@ export default function Users({ role }: { role: UserRole }) {
                               color: "var(--danger)",
                             }}
                           >
-                            Hapus
+                            {t("Delete")}
                           </button>
                         </div>
                       </td>

@@ -78,6 +78,10 @@ const translations: Record<string, string> = {
   User: "Pengguna",
   Category: "Kategori",
   "All Categories": "Semua Kategori",
+  "Transaction Type": "Tipe Transaksi",
+  "All Types": "Semua Tipe",
+  "Stock In Only": "Stok Masuk Saja",
+  "Stock Out Only": "Stok Keluar Saja",
   "Date range": "Rentang tanggal",
   "All dates": "Semua tanggal",
   "Last 7 days": "7 hari terakhir",
@@ -101,7 +105,7 @@ const translations: Record<string, string> = {
   "Total Transactions": "Total Transaksi",
   "Stock In vs Stock Out": "Stok Masuk vs Stok Keluar",
   "Top Moving Products": "Produk dengan Pergerakan Tertinggi",
-  "moved": "bergerak",
+  moved: "bergerak",
   "WiFi Signal": "Sinyal WiFi",
   "Last Scan": "Pemindaian Terakhir",
   "Total Scans": "Total Pemindaian",
@@ -152,25 +156,18 @@ const translations: Record<string, string> = {
   "Demo Scanner": "Pemindai Demo",
   "Waiting for barcode scan...": "Menunggu pemindaian barcode...",
   "STOCK OUT": "STOK KELUAR",
+  "Stock OUT": "Stok Keluar",
+  "Stock IN": "Stok Masuk",
   "Scan or enter barcode": "Pindai atau masukkan barcode",
   "Product barcode": "Barcode produk",
   Quantity: "Jumlah",
   "New Stock": "Stok Baru",
   "Confirm Stock": "Konfirmasi Stok",
-  "Stock": "Stok",
+  Stock: "Stok",
   In: "Masuk",
   "SCANNING...": "MEMINDAI...",
-  "Akun ini belum aktif. Hubungi Administrator.":
-    "This account is inactive. Contact an Administrator.",
-  "Layanan server sedang bermasalah. Coba lagi nanti.":
-    "The server is having problems. Please try again later.",
-  "Konfigurasi Firebase belum tersedia. Hubungi Administrator.":
-    "Firebase configuration is unavailable. Contact an Administrator.",
-  "Layanan autentikasi tidak dapat dijangkau. Periksa koneksi Anda.":
-    "The authentication service is unreachable. Check your connection.",
-  "403 — Anda tidak memiliki izin untuk membuka halaman ini.":
-    "403 — You do not have permission to open this page.",
-  "Laporan gagal diekspor.": "Report export failed.",
+  "403 — You do not have permission to open this page.":
+    "403 — Anda tidak memiliki izin untuk membuka halaman ini.",
   "Type or scan barcode, then press Enter":
     "Ketik atau pindai barcode, lalu tekan Enter",
   "A connected scanner can type directly into this field.":
@@ -190,19 +187,19 @@ const translations: Record<string, string> = {
   "Forgot Password?": "Lupa Kata Sandi?",
   "Remember me": "Ingat saya",
   "Sign In": "Masuk",
-  "Reset kata sandi": "Reset kata sandi",
-  "Kembali ke Login": "Kembali ke Login",
-  "Memeriksa sesi aman...": "Checking secure session...",
-  "Memuat data dari server...": "Loading data from server...",
-  "Logout gagal. Koneksi ke server diperlukan untuk mengakhiri sesi.":
-    "Sign out failed. A server connection is required to end the session.",
-  "Gagal terhubung ke database Firebase.":
-    "Failed to connect to the Firebase database.",
-  "Perubahan gagal disimpan ke database cloud.":
-    "Changes could not be saved to the cloud database.",
-  "Gagal mengambil data profil dari Firebase Firestore.":
-    "Failed to load the user profile from Firebase Firestore.",
-  "Gagal mengambil data dari Firebase": "Failed to load data from Firebase.",
+  "Reset password": "Reset kata sandi",
+  "Checking secure session...": "Memeriksa sesi aman...",
+  "Loading data from server...": "Memuat data dari server...",
+  "Loading...": "Memuat...",
+  "No users found": "Tidak ada pengguna ditemukan",
+  "No scanner devices found in scanners table.":
+    "Belum ada data perangkat pemindai di tabel scanners.",
+  "No scan activity recorded yet.":
+    "Belum ada aktivitas pemindaian tercatat.",
+  "recent transactions": "transaksi terbaru",
+  "No activity yet": "Belum ada aktivitas",
+  "Active session": "Sesi aktif",
+  "Just now": "Baru saja",
   "403 — You do not have permission to manage users.":
     "403 — Anda tidak memiliki izin untuk mengelola pengguna.",
   "Employee name": "Nama pegawai",
@@ -211,6 +208,10 @@ const translations: Record<string, string> = {
     "Kata sandi awal (12-72 byte UTF-8)",
   Admin: "Admin",
   "Add User": "Tambah Pengguna",
+  "Delete User": "Hapus Pengguna",
+  "Delete Permanently": "Hapus Permanen",
+  "Are you sure you want to permanently delete this user from the database?":
+    "Apakah Anda yakin ingin menghapus pengguna ini secara permanen dari database?",
   "Create employee account": "Buat akun pegawai",
   "Last Activity": "Aktivitas Terakhir",
   "Reset Password": "Atur Ulang Kata Sandi",
@@ -218,19 +219,20 @@ const translations: Record<string, string> = {
   Disable: "Nonaktifkan",
   Role: "Peran",
   Status: "Status",
-  "Akun gagal dibuat.": "The account could not be created.",
-  "Perubahan role gagal disimpan.": "Failed to save the role change.",
-  "Kata sandi harus 12 hingga 72 byte UTF-8.":
-    "The password must be 12 to 72 UTF-8 bytes.",
-  "Konfirmasi kata sandi tidak cocok.": "The password confirmation does not match.",
-  "Reset kata sandi gagal.": "Failed to reset the password.",
-  "Akun gagal dinonaktifkan.": "Failed to deactivate the account.",
-  "Periksa data. Kata sandi harus 12 hingga 72 byte UTF-8.":
-    "Check the details. Passwords must be 12 to 72 UTF-8 bytes.",
-  "GENERAL": "UMUM",
-  "INVENTORY": "INVENTARIS",
-  "SCANNER": "PEMINDAI",
-  "APPEARANCE": "TAMPILAN",
+  "Password must be at least 12 characters.":
+    "Kata sandi minimal 12 karakter.",
+  "Password confirmation does not match.":
+    "Konfirmasi kata sandi tidak cocok.",
+  "New password for {name} (minimum 12 characters)":
+    "Kata sandi baru untuk {name} (minimal 12 karakter)",
+  "Re-enter the new password to confirm":
+    "Masukkan ulang kata sandi baru untuk konfirmasi",
+  "Password successfully reset for {name}":
+    "Kata sandi berhasil diatur ulang untuk {name}",
+  GENERAL: "UMUM",
+  INVENTORY: "INVENTARIS",
+  SCANNER: "PEMINDAI",
+  APPEARANCE: "TAMPILAN",
   "Company Name": "Nama Perusahaan",
   "Warehouse Name": "Nama Gudang",
   Timezone: "Zona Waktu",
@@ -275,16 +277,10 @@ const translations: Record<string, string> = {
   "Profile saved.": "Profil tersimpan.",
   "✓ Profile updated successfully": "✓ Profil berhasil diperbarui",
   "Logged in": "Masuk",
-  "Stock Out — CAT6 Cable": "Stok Keluar — Kabel CAT6",
-  "Updated product — RJ45 Connector": "Produk diperbarui — Konektor RJ45",
-  "Stock In — Fiber Optic Patch": "Stok Masuk — Fiber Optic Patch",
-  "Generated report — Stock Movement": "Laporan dibuat — Pergerakan Stok",
   PROFILE: "PROFIL",
   SECURITY: "KEAMANAN",
   NOTIFICATIONS: "NOTIFIKASI",
   "Change Password": "Ubah Kata Sandi",
-  "Hubungi Administrator untuk mengatur ulang kata sandi melalui manajemen akun.":
-    "Contact an Administrator to reset your password through account management.",
   "Two-Factor Authentication": "Autentikasi Dua Faktor",
   "Add an extra layer of security to your account":
     "Tambahkan lapisan keamanan ekstra ke akun Anda",
@@ -307,7 +303,7 @@ const translations: Record<string, string> = {
     "Penghapusan akun memerlukan layanan identitas yang dikonfigurasi dan tidak tersedia di demo lokal ini.",
   "Main Warehouse": "Gudang Utama",
   Excellent: "Sangat Baik",
-  "WiFi": "WiFi",
+  WiFi: "WiFi",
   "Back to Login": "Kembali ke Login",
   "IoT Scanner": "Pemindai IoT",
   "Report export failed.": "Laporan gagal diekspor.",
@@ -317,8 +313,6 @@ const translations: Record<string, string> = {
     "Akun ini belum aktif. Hubungi Administrator.",
   "The server is having problems. Please try again later.":
     "Layanan server sedang bermasalah. Coba lagi nanti.",
-  "Firebase configuration is unavailable. Contact an Administrator.":
-    "Konfigurasi Firebase belum tersedia. Hubungi Administrator.",
   "The authentication service is unreachable. Check your connection.":
     "Layanan autentikasi tidak dapat dijangkau. Periksa koneksi Anda.",
   "Login successful — redirecting...": "Login berhasil — mengalihkan...",
@@ -326,7 +320,7 @@ const translations: Record<string, string> = {
   "Signing in...": "Sedang masuk...",
   "Employee accounts are created by an Administrator.":
     "Akun pegawai dibuat oleh Administrator.",
-  "Requested": "Diminta",
+  Requested: "Diminta",
   "but only": "tetapi hanya",
   available: "tersedia",
   "Insufficient Stock": "Stok Tidak Mencukupi",
@@ -337,6 +331,10 @@ const translations: Record<string, string> = {
     "Periksa barcode atau tambahkan produk ke inventaris terlebih dahulu.",
   "Scan Again": "Pindai Lagi",
 }
+
+const reverseTranslations: Record<string, string> = Object.fromEntries(
+  Object.entries(translations).map(([en, id]) => [id, en])
+)
 
 interface LanguageContextValue {
   language: Language
@@ -366,10 +364,18 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
     }
   }, [language])
 
+  const translate = (text: string) => {
+    if (!text) return text
+    if (language === "id") {
+      return translations[text] ?? text
+    }
+    return reverseTranslations[text] ?? text
+  }
+
   const value = {
     language,
     setLanguage,
-    t: (text: string) => (language === "id" ? translations[text] ?? text : text),
+    t: translate,
   }
 
   return (
