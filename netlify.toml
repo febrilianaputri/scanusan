@@ -1,0 +1,10 @@
+[build]
+  command = "npm run build"
+  publish = "dist"
+
+[build.environment]
+  # NODE_ENV is set for builds in the project's environment variables. When it
+  # is "production", `npm install` skips devDependencies, which removes Vite,
+  # the React plugin and Tailwind, so `vite build` cannot run. Always install
+  # them for the build.
+  NPM_FLAGS = "--include=dev"
