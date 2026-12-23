@@ -58,7 +58,9 @@ export default function Reports() {
         })
         return `${today} ${rawTime}`
       }
-    } catch (e) {}
+    } catch {
+      // fallback jika gagal parse
+    }
     return rawTime
   }
 
@@ -72,9 +74,8 @@ export default function Reports() {
     return raw
   }
 
-  // Kategori Dinamis & Case-Insensitive (menggabungkan huruf besar/kecil yang mirip seperti di Inventaris)
   const categoriesMap = useMemo(() => {
-    const map = new Map<string, string>() // lowercase -> original formatted name
+    const map = new Map<string, string>()
     data.products.forEach((p) => {
       if (p.category && p.category.trim() !== "") {
         const lower = p.category.toLowerCase().trim()
@@ -93,7 +94,6 @@ export default function Reports() {
   const filteredTransactions = useMemo(() => {
     let txs = [...data.transactions]
 
-    // Filter berdasarkan kategori secara Case-Insensitive
     if (category !== ALL_CATEGORIES) {
       const targetLower = category.toLowerCase().trim()
       const productBarcodes = data.products
@@ -135,39 +135,42 @@ export default function Reports() {
   }, [data.transactions, data.products, category, typeFilter, dateRange, customFrom, customTo])
 
   const chartData = useMemo(() => {
-    return filteredTransactions
-      .slice(0, 7)
-      .reverse()
-      .map((transaction) => {
-        const formatted = formatNiceDateTime(transaction.createdAt || transaction.time)
-        let displayTime = formatted
-        if (formatted.includes(" ")) {
-          const [datePart, timePart] = formatted.split(" ")
-          const [d, m] = datePart.split("/")
-          displayTime = `${d}/${m} ${timePart}`
-        }
-        return {
-          day: displayTime,
-          in: transaction.type === "in" ? transaction.quantity : 0,
-          out: transaction.type === "out" ? transaction.quantity : 0,
-        }
-      })
+    const grouped = new Map<string, { day: string; in: number; out: number }>()
+
+    for (const tx of filteredTransactions) {
+      const raw = getNormalizedDateTime(tx)
+      if (!raw) continue
+      const dateKey = raw.split(" ")[0].split("T")[0]
+      const [, month, day] = dateKey.split("-")
+      const label = month && day ? `${day}/${month}` : dateKey
+
+      const current = grouped.get(dateKey) ?? { day: label, in: 0, out: 0 }
+      const qty = Math.abs(Number(tx.quantity ?? 0))
+      if (tx.type === "in") current.in += qty
+      if (tx.type === "out") current.out += qty
+      grouped.set(dateKey, current)
+    }
+
+    return Array.from(grouped.entries())
+      .sort(([a], [b]) => a.localeCompare(b))
+      .slice(-14)
+      .map(([, value]) => value)
   }, [filteredTransactions])
 
   const totalIn = filteredTransactions
     .filter((transaction) => transaction.type === "in")
-    .reduce((sum, transaction) => sum + transaction.quantity, 0)
+    .reduce((sum, transaction) => sum + Math.abs(Number(transaction.quantity ?? 0)), 0)
 
   const totalOut = filteredTransactions
     .filter((transaction) => transaction.type === "out")
-    .reduce((sum, transaction) => sum + transaction.quantity, 0)
+    .reduce((sum, transaction) => sum + Math.abs(Number(transaction.quantity ?? 0)), 0)
 
   const movements = data.products
     .map((product) => ({
       product,
       quantity: filteredTransactions
         .filter((transaction) => transaction.barcode === product.barcode)
-        .reduce((sum, transaction) => sum + transaction.quantity, 0),
+        .reduce((sum, transaction) => sum + Math.abs(Number(transaction.quantity ?? 0)), 0),
     }))
     .sort((a, b) => b.quantity - a.quantity)
     .slice(0, 5)
@@ -374,7 +377,11 @@ export default function Reports() {
               stroke="var(--muted-foreground)"
               tick={{ fontSize: 11 }}
             />
-            <YAxis stroke="var(--muted-foreground)" tick={{ fontSize: 11 }} />
+            <YAxis
+              allowDecimals={false}
+              stroke="var(--muted-foreground)"
+              tick={{ fontSize: 11 }}
+            />
             <Tooltip
               contentStyle={{
                 background: "var(--card)",

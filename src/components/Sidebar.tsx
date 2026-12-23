@@ -16,14 +16,12 @@ const navItems: NavSection[] = [
   {
     section: 'MONITORING',
     items: [
-      { id: 'iot-scanner', label: 'IoT Scanner', icon: '📡' },
       { id: 'reports', label: 'Reports', icon: '📊', roles: ['admin'] },
     ],
   },
   {
     section: 'MANAGEMENT',
     items: [
-      { id: 'suppliers', label: 'Suppliers', icon: '🏭', roles: ['admin'] },
       { id: 'users', label: 'Users', icon: '👥', roles: ['admin'] },
       { id: 'settings', label: 'Settings', icon: '⚙', roles: ['admin'] },
     ],
@@ -110,23 +108,6 @@ export default function Sidebar({ currentPage, onNavigate, isOpen, onClose, role
             );
           })}
         </nav>
-
-        {/* Scanner status */}
-        <div className="px-4 py-4" style={{ borderTop: '1px solid var(--border)' }}>
-          <div className="rounded-xl px-3 py-3 flex items-center gap-2.5" style={{ background: 'var(--muted)' }}>
-            <div className="relative">
-              <div className="w-2.5 h-2.5 rounded-full bg-green-500"></div>
-              <div className="absolute inset-0 w-2.5 h-2.5 rounded-full bg-green-500 animate-ping opacity-75"></div>
-            </div>
-            <div>
-              <div className="text-xs font-semibold font-body" style={{ color: 'var(--foreground)' }}>Scanner-01</div>
-              <div className="text-xs" style={{ color: 'var(--success)' }}>Online</div>
-            </div>
-            <button onClick={() => onNavigate('iot-scanner')} className="ml-auto text-xs px-2 py-1 rounded-md" style={{ color: 'var(--primary)' }}>
-              {t('View')}
-            </button>
-          </div>
-        </div>
       </aside>
     </>
   );

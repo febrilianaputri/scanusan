@@ -1,16 +1,39 @@
+import { useMemo } from 'react';
 import {
-  LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer,
+  BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer,
 } from 'recharts';
 import StatCard from '../components/StatCard';
-import LiveScanCenter from '../components/LiveScanCenter';
 import { useAppData } from '../data/AppDataContext';
 import { useLanguage } from '../i18n';
+
+function getLocalDateKey(value: unknown): string | null {
+  if (!value) return null;
+  const raw = String(value).trim();
+  if (!raw) return null;
+
+  if (raw.length <= 8 && raw.includes(':') && !raw.includes('-') && !raw.includes('/')) {
+    const now = new Date();
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  }
+
+  const d = new Date(raw);
+  if (Number.isNaN(d.getTime())) return null;
+
+  const year = d.getFullYear();
+  const month = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+function formatShortDate(dateKey: string) {
+  const [, month, day] = dateKey.split('-');
+  return `${day}/${month}`;
+}
 
 export default function Dashboard() {
   const { t } = useLanguage();
   const { data } = useAppData();
 
-  // Helper universal untuk merapikan format waktu ISO / mentah menjadi DD/MM/YYYY HH:mm
   const formatNiceDateTime = (rawTime?: string) => {
     if (!rawTime) return '—';
     try {
@@ -33,119 +56,104 @@ export default function Dashboard() {
         });
         return `${today} ${rawTime}`;
       }
-    } catch (e) {
+    } catch {
       // fallback jika gagal parse
     }
     return rawTime;
   };
 
-  // Format khusus ringkas untuk sumbu X grafik (DD/MM HH:mm)
-  const formatChartTime = (rawTime?: string) => {
-    const formatted = formatNiceDateTime(rawTime);
-    if (formatted.includes(' ')) {
-      const [datePart, timePart] = formatted.split(' ');
-      const [d, m] = datePart.split('/');
-      return `${d}/${m} ${timePart}`;
+  const dailyMovement = useMemo(() => {
+    const grouped = new Map<string, { day: string; in: number; out: number }>();
+
+    for (const tx of data.transactions) {
+      const rawDate =
+        tx.createdAt ??
+        (tx as unknown as Record<string, unknown>).created_at ??
+        tx.time;
+      const key = getLocalDateKey(rawDate);
+      if (!key) continue;
+
+      const current = grouped.get(key) ?? { day: formatShortDate(key), in: 0, out: 0 };
+      const qty = Math.abs(Number(tx.quantity ?? 0));
+      if (tx.type === 'in') current.in += qty;
+      if (tx.type === 'out') current.out += qty;
+      grouped.set(key, current);
     }
-    return formatted;
-  };
 
-  const recordedMovement = data.transactions.slice(0, 8).reverse().map((transaction) => ({
-    time: formatChartTime(transaction.createdAt || transaction.time),
-    in: transaction.type === 'in' ? transaction.quantity : 0,
-    out: transaction.type === 'out' ? transaction.quantity : 0,
-  }));
+    return Array.from(grouped.entries())
+      .sort(([a], [b]) => a.localeCompare(b))
+      .slice(-7)
+      .map(([, value]) => value);
+  }, [data.transactions]);
 
-  const stockInToday = data.transactions.filter((transaction) => transaction.type === 'in').reduce((sum, transaction) => sum + transaction.quantity, 0);
-  const stockOutToday = data.transactions.filter((transaction) => transaction.type === 'out').reduce((sum, transaction) => sum + transaction.quantity, 0);
-  const lowStockProducts = data.products.filter((product) => product.status === 'low' || product.status === 'out');
+  const todayKey = getLocalDateKey(new Date());
+  const todayTransactions = data.transactions.filter((transaction) => {
+    const rawDate =
+      transaction.createdAt ??
+      (transaction as unknown as Record<string, unknown>).created_at ??
+      transaction.time;
+    return getLocalDateKey(rawDate) === todayKey;
+  });
+
+  const stockInToday = todayTransactions
+    .filter((transaction) => transaction.type === 'in')
+    .reduce((sum, transaction) => sum + Math.abs(Number(transaction.quantity ?? 0)), 0);
+
+  const stockOutToday = todayTransactions
+    .filter((transaction) => transaction.type === 'out')
+    .reduce((sum, transaction) => sum + Math.abs(Number(transaction.quantity ?? 0)), 0);
+
+  const lowStockProducts = data.products.filter(
+    (product) => product.status === 'low' || product.status === 'out'
+  );
 
   return (
     <div className="flex flex-col gap-6">
       {/* Stats */}
       <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
-        <StatCard icon="📦" label={t("Products")} value={String(data.products.length)} trend={t("In inventory")} trendUp />
-        <StatCard icon="↑" label={t("Stock In")} value={`+${stockInToday}`} trend={t("Recorded quantity")} trendUp accent="rgba(106,168,79,0.12)" />
-        <StatCard icon="↓" label={t("Stock Out")} value={`-${stockOutToday}`} trend={t("Recorded quantity")} accent="rgba(217,83,79,0.08)" />
-        <StatCard icon="⚠" label={t("Low Stock")} value={String(data.products.filter((product) => product.status === 'low').length)} trend={t("Needs restocking")} accent="rgba(233,180,76,0.12)" />
-        <StatCard icon="🔴" label={t("Out of Stock")} value={String(data.products.filter((product) => product.status === 'out').length)} trend={t("Unavailable")} accent="rgba(217,83,79,0.08)" />
+        <StatCard icon="📦" label={t('Products')} value={String(data.products.length)} trend={t('In inventory')} trendUp />
+        <StatCard icon="↑" label={t('Stock In')} value={`+${stockInToday}`} trend={t('Today')} trendUp accent="rgba(106,168,79,0.12)" />
+        <StatCard icon="↓" label={t('Stock Out')} value={`-${stockOutToday}`} trend={t('Today')} accent="rgba(217,83,79,0.08)" />
+        <StatCard icon="⚠" label={t('Low Stock')} value={String(data.products.filter((product) => product.status === 'low').length)} trend={t('Needs restocking')} accent="rgba(233,180,76,0.12)" />
+        <StatCard icon="🔴" label={t('Out of Stock')} value={String(data.products.filter((product) => product.status === 'out').length)} trend={t('Unavailable')} accent="rgba(217,83,79,0.08)" />
       </div>
 
-      {/* Charts + scanner row */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-        {/* Stock Movement Chart */}
-        <div
-          className="lg:col-span-2 rounded-2xl p-5"
-          style={{ background: 'var(--card)', border: '1px solid var(--border)' }}
-        >
-          <div className="flex items-center justify-between mb-4">
-            <h2 className="font-display font-semibold text-base" style={{ color: 'var(--foreground)' }}>
-              {t('Recent Stock Movement')}
-            </h2>
-          </div>
-          <ResponsiveContainer width="100%" height={200}>
-            <LineChart data={recordedMovement}>
-              <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
-              <XAxis dataKey="time" stroke="var(--muted-foreground)" tick={{ fontSize: 11 }} />
-              <YAxis stroke="var(--muted-foreground)" tick={{ fontSize: 11 }} />
-              <Tooltip
-                contentStyle={{
-                  background: 'var(--card)',
-                  border: '1px solid var(--border)',
-                  borderRadius: '8px',
-                  color: 'var(--foreground)',
-                  fontSize: '12px',
-                }}
-              />
-              <Legend wrapperStyle={{ fontSize: '12px', color: 'var(--muted-foreground)' }} />
-              <Line type="monotone" dataKey="in" stroke="var(--primary)" strokeWidth={2} dot={false} name="Stock In" />
-              <Line type="monotone" dataKey="out" stroke="#D9534F" strokeWidth={2} dot={false} name="Stock Out" />
-            </LineChart>
-          </ResponsiveContainer>
+      {/* Stock Movement Chart (per hari) */}
+      <div
+        className="rounded-2xl p-5"
+        style={{ background: 'var(--card)', border: '1px solid var(--border)' }}
+      >
+        <div className="flex items-center justify-between mb-4">
+          <h2 className="font-display font-semibold text-base" style={{ color: 'var(--foreground)' }}>
+            {t('Recent Stock Movement')}
+          </h2>
+          <span className="text-xs" style={{ color: 'var(--muted-foreground)' }}>
+            {t('Per day')}
+          </span>
         </div>
-
-        {/* Scanner status + Live scan */}
-        <div className="flex flex-col gap-4">
-          <div
-            className="rounded-2xl p-5"
-            style={{ background: 'var(--card)', border: '1px solid var(--border)' }}
-          >
-            <div className="flex items-center gap-2 mb-3">
-              <div className="relative">
-                <div className="w-2.5 h-2.5 rounded-full bg-green-500"></div>
-                <div className="absolute inset-0 animate-ping w-2.5 h-2.5 rounded-full bg-green-400 opacity-75"></div>
-              </div>
-              <span className="font-display font-semibold text-sm" style={{ color: 'var(--foreground)' }}>
-                Scanner-01
-              </span>
-              <span className="ml-auto text-xs px-2 py-0.5 rounded-full font-semibold"
-                style={{ background: 'rgba(106,168,79,0.12)', color: 'var(--success)' }}>
-                Online
-              </span>
-            </div>
-            <div className="grid grid-cols-2 gap-2">
-              {[
-                { label: 'WiFi', value: 'Excellent', icon: '📶' },
-                { label: 'Last Scan', value: `${new Date().toLocaleDateString('id-ID', { day: '2-digit', month: '2-digit' })} 10:32`, icon: '⏱' },
-                { label: 'Total Scans', value: '248', icon: '◎' },
-              ].map((item) => (
-                <div key={item.label} className="rounded-xl px-3 py-2" style={{ background: 'var(--muted)' }}>
-                  <div className="text-xs" style={{ color: 'var(--muted-foreground)' }}>{item.icon} {t(item.label)}</div>
-                  <div className="font-semibold text-xs font-body mt-0.5" style={{ color: 'var(--foreground)' }}>
-                    {item.value}
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          <LiveScanCenter />
-        </div>
+        <ResponsiveContainer width="100%" height={240}>
+          <BarChart data={dailyMovement}>
+            <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
+            <XAxis dataKey="day" stroke="var(--muted-foreground)" tick={{ fontSize: 11 }} />
+            <YAxis allowDecimals={false} stroke="var(--muted-foreground)" tick={{ fontSize: 11 }} />
+            <Tooltip
+              contentStyle={{
+                background: 'var(--card)',
+                border: '1px solid var(--border)',
+                borderRadius: '8px',
+                color: 'var(--foreground)',
+                fontSize: '12px',
+              }}
+            />
+            <Legend wrapperStyle={{ fontSize: '12px', color: 'var(--muted-foreground)' }} />
+            <Bar dataKey="in" fill="var(--primary)" radius={[4, 4, 0, 0]} name={t('Stock In')} />
+            <Bar dataKey="out" fill="#D9534F" radius={[4, 4, 0, 0]} name={t('Stock Out')} />
+          </BarChart>
+        </ResponsiveContainer>
       </div>
 
       {/* Transactions + Low stock */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-        {/* Recent transactions */}
         <div
           className="lg:col-span-2 rounded-2xl p-5"
           style={{ background: 'var(--card)', border: '1px solid var(--border)' }}
@@ -157,7 +165,7 @@ export default function Dashboard() {
             <table className="w-full text-sm font-body">
               <thead>
                 <tr style={{ borderBottom: '1px solid var(--border)' }}>
-                  {['Waktu', 'Product', 'Type', 'Qty', 'Scanner', 'User'].map((h) => (
+                  {['Waktu', 'Product', 'Type', 'Qty', 'User'].map((h) => (
                     <th key={h} className="text-left pb-2 pr-3 text-xs font-semibold" style={{ color: 'var(--muted-foreground)' }}>
                       {t(h)}
                     </th>
@@ -166,11 +174,7 @@ export default function Dashboard() {
               </thead>
               <tbody>
                 {data.transactions.slice(0, 5).map((tx) => (
-                  <tr
-                    key={tx.id}
-                    className="transition-colors"
-                    style={{ borderBottom: '1px solid var(--border)' }}
-                  >
+                  <tr key={tx.id} className="transition-colors" style={{ borderBottom: '1px solid var(--border)' }}>
                     <td className="py-2.5 pr-3 text-xs font-mono whitespace-nowrap" style={{ color: 'var(--muted-foreground)' }}>
                       {formatNiceDateTime(tx.createdAt || tx.time)}
                     </td>
@@ -188,7 +192,6 @@ export default function Dashboard() {
                     <td className="py-2.5 pr-3 text-xs font-semibold" style={{ color: tx.type === 'in' ? 'var(--success)' : 'var(--danger)' }}>
                       {tx.type === 'in' ? '+' : '-'}{tx.quantity}
                     </td>
-                    <td className="py-2.5 pr-3 text-xs" style={{ color: 'var(--muted-foreground)' }}>{tx.scanner}</td>
                     <td className="py-2.5 text-xs" style={{ color: 'var(--muted-foreground)' }}>{tx.user}</td>
                   </tr>
                 ))}
@@ -197,7 +200,6 @@ export default function Dashboard() {
           </div>
         </div>
 
-        {/* Low stock alerts */}
         <div
           className="rounded-2xl p-5"
           style={{ background: 'var(--card)', border: '1px solid var(--border)' }}

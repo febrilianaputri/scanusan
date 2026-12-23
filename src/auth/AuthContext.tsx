@@ -25,18 +25,6 @@ interface AuthContextValue {
 
 const AuthContext = createContext<AuthContextValue | null>(null)
 
-function readSavedSession(): AuthUser | null {
-  try {
-    const raw =
-      localStorage.getItem(LOCAL_SESSION_KEY) ??
-      sessionStorage.getItem(LOCAL_SESSION_KEY)
-    if (!raw) return null
-    return JSON.parse(raw) as AuthUser
-  } catch {
-    return null
-  }
-}
-
 function writeSavedSession(userData: AuthUser | null, remember: boolean) {
   localStorage.removeItem(LOCAL_SESSION_KEY)
   sessionStorage.removeItem(LOCAL_SESSION_KEY)
@@ -50,165 +38,190 @@ function writeSavedSession(userData: AuthUser | null, remember: boolean) {
   }
 }
 
+function clearSupabaseStorage() {
+  try {
+    Object.keys(localStorage).forEach((key) => {
+      if (
+        key === LOCAL_SESSION_KEY ||
+        key.startsWith("sb-") ||
+        key.includes("supabase")
+      ) {
+        localStorage.removeItem(key)
+      }
+    })
+    Object.keys(sessionStorage).forEach((key) => {
+      if (
+        key === LOCAL_SESSION_KEY ||
+        key.startsWith("sb-") ||
+        key.includes("supabase")
+      ) {
+        sessionStorage.removeItem(key)
+      }
+    })
+  } catch {
+    // abaikan jika storage diblokir
+  }
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null)
   const [checkingSession, setCheckingSession] = useState(true)
   const [connectionError, setConnectionError] = useState<string | null>(null)
 
-  const fetchUserProfile = async (supabaseUser: any): Promise<AuthUser> => {
-    try {
-      const { data: profileRow } = await supabase
-        .from("users")
-        .select("*")
-        .eq("id", supabaseUser.id)
-        .maybeSingle()
+  const fetchUserProfile = useCallback(
+    async (supabaseUser: any): Promise<AuthUser | null> => {
+      const email = String(supabaseUser?.email ?? "").trim().toLowerCase()
 
-      if (profileRow) {
-        return {
-          id: String(profileRow.id || supabaseUser.id),
-          email: supabaseUser.email || profileRow.email || "",
-          name: profileRow.name || supabaseUser.user_metadata?.name || "User",
+      try {
+        let { data: profileRow, error } = await supabase
+          .from("users")
+          .select("id, name, email, role, status")
+          .eq("id", String(supabaseUser.id))
+          .maybeSingle()
+
+        if (!profileRow && !error && email) {
+          const byEmail = await supabase
+            .from("users")
+            .select("id, name, email, role, status")
+            .ilike("email", email)
+            .maybeSingle()
+          profileRow = byEmail.data
+          error = byEmail.error
+        }
+
+        if (error) {
+          console.error("Error fetching user profile:", error)
+          setConnectionError("Gagal memverifikasi profil pengguna.")
+          return null
+        }
+
+        if (profileRow) {
+          if (String(profileRow.status ?? "active").toLowerCase() === "inactive") {
+            await supabase.auth.signOut()
+            setConnectionError("Akun Anda dinonaktifkan. Hubungi administrator.")
+            return null
+          }
+
+          return {
+            id: String(profileRow.id || supabaseUser.id),
+            email: supabaseUser.email || profileRow.email || "",
+            name: profileRow.name || supabaseUser.user_metadata?.name || "User",
+            role:
+              String(profileRow.role).toLowerCase() === "operator"
+                ? "operator"
+                : "admin",
+            phone: "",
+            position: "",
+            department: "",
+          }
+        }
+
+        const fallbackRole = supabaseUser.user_metadata?.role || "operator"
+        const defaultUser: AuthUser = {
+          id: supabaseUser.id,
+          email: supabaseUser.email || "",
+          name: supabaseUser.user_metadata?.name || "User",
           role:
-            String(profileRow.role).toLowerCase() === "operator"
+            String(fallbackRole).toLowerCase() === "operator"
               ? "operator"
               : "admin",
-          phone: profileRow.phone || "",
-          position: profileRow.position || "",
-          department: profileRow.department || "",
+          phone: "",
+          position: "",
+          department: "",
         }
-      }
 
-      const fallbackRole = supabaseUser.user_metadata?.role || "admin"
-      const defaultUser: AuthUser = {
-        id: supabaseUser.id,
-        email: supabaseUser.email || "",
-        name: supabaseUser.user_metadata?.name || "Administrator",
-        role:
-          String(fallbackRole).toLowerCase() === "operator"
-            ? "operator"
-            : "admin",
-        phone: "",
-        position: "",
-        department: "",
-      }
+        await supabase.from("users").upsert(
+          {
+            id: defaultUser.id,
+            name: defaultUser.name,
+            email: defaultUser.email,
+            role: defaultUser.role,
+            status: "active",
+          },
+          { onConflict: "id" },
+        )
 
-      await supabase.from("users").upsert({
-        id: defaultUser.id,
-        name: defaultUser.name,
-        email: defaultUser.email,
-        role: defaultUser.role,
-      })
-
-      return defaultUser
-    } catch (err) {
-      console.error("Error fetching user profile from Supabase:", err)
-      return {
-        id: supabaseUser.id,
-        email: supabaseUser.email || "",
-        name: supabaseUser.user_metadata?.name || "User",
-        role: "admin",
-        phone: "",
-        position: "",
-        department: "",
+        return defaultUser
+      } catch (err) {
+        console.error("Error fetching user profile:", err)
+        setConnectionError("Gagal terhubung ke layanan autentikasi.")
+        return null
       }
-    }
-  }
+    },
+    [],
+  )
 
   useEffect(() => {
     let active = true
 
-    supabase.auth.getSession().then(async ({ data: { session } }) => {
+    const syncSession = async (session: any) => {
       if (!active) return
+
       if (session?.user) {
         const userData = await fetchUserProfile(session.user)
         if (!active) return
-        setUser(userData)
-        writeSavedSession(userData, true)
+
+        if (!userData) {
+          writeSavedSession(null, false)
+          setUser(null)
+        } else {
+          setConnectionError(null)
+          setUser(userData)
+          writeSavedSession(userData, true)
+        }
       } else {
-        const saved = readSavedSession()
-        setUser(saved)
+        writeSavedSession(null, false)
+        setUser(null)
       }
+
       setCheckingSession(false)
+    }
+
+    supabase.auth.getSession().then(({ data: { session } }) => {
+      void syncSession(session)
     })
 
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange(async (_event, session) => {
-      if (!active) return
-      if (session?.user) {
-        const userData = await fetchUserProfile(session.user)
-        if (!active) return
-        setUser(userData)
-        writeSavedSession(userData, true)
-      } else {
-        const saved = readSavedSession()
-        setUser(saved)
-      }
-      setCheckingSession(false)
+    } = supabase.auth.onAuthStateChange((_event, session) => {
+      void syncSession(session)
     })
 
     return () => {
       active = false
       subscription.unsubscribe()
     }
-  }, [])
+  }, [fetchUserProfile])
 
   const login = useCallback(
     async (email: string, password: string, remember: boolean) => {
       setConnectionError(null)
       const cleanEmail = email.trim().toLowerCase()
 
-      // 1. Coba login lewat Supabase Auth dulu (kalau akun memang ada di Authentication)
       const { data: authRes, error: authErr } =
         await supabase.auth.signInWithPassword({
           email: cleanEmail,
           password,
         })
 
-      if (!authErr && authRes.user) {
-        const userData = await fetchUserProfile(authRes.user)
-        setUser(userData)
-        writeSavedSession(userData, remember)
-        return
-      }
-
-      // 2. Fallback: cek langsung ke tabel public.users (untuk user yang ditambah dari web)
-      const { data: dbUser, error: dbErr } = await supabase
-        .from("users")
-        .select("*")
-        .ilike("email", cleanEmail)
-        .maybeSingle()
-
-      if (dbErr || !dbUser) {
+      if (authErr || !authRes.user) {
         throw new Error(authErr?.message || "Email atau kata sandi salah.")
       }
 
-      if (!dbUser.password || String(dbUser.password) !== password) {
-        throw new Error("Email atau kata sandi salah.")
+      const userData = await fetchUserProfile(authRes.user)
+      if (!userData) {
+        throw new Error("Akun Anda dinonaktifkan atau belum terdaftar.")
       }
 
-      const dbUserData: AuthUser = {
-        id: String(dbUser.id),
-        email: String(dbUser.email || cleanEmail),
-        name: String(dbUser.name || "Operator"),
-        role:
-          String(dbUser.role).toLowerCase() === "operator"
-            ? "operator"
-            : "admin",
-        phone: String(dbUser.phone || ""),
-        position: String(dbUser.position || ""),
-        department: String(dbUser.department || ""),
-      }
-
-      setUser(dbUserData)
-      writeSavedSession(dbUserData, remember)
+      setUser(userData)
+      writeSavedSession(userData, remember)
     },
-    []
+    [fetchUserProfile],
   )
 
   const logout = useCallback(async () => {
     await supabase.auth.signOut()
-    writeSavedSession(null, false)
+    clearSupabaseStorage()
     setUser(null)
     setConnectionError(null)
   }, [])
@@ -229,21 +242,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         })
       }
 
-      await supabase
+      const { error } = await supabase
         .from("users")
-        .update({
-          name: profile.name,
-          phone: profile.phone,
-          position: profile.position,
-          department: profile.department,
-        })
+        .update({ name: profile.name })
         .eq("id", user.id)
+
+      if (error) {
+        throw new Error("Gagal memperbarui profil.")
+      }
 
       const updated: AuthUser = { ...user, ...profile }
       setUser(updated)
       writeSavedSession(updated, true)
     },
-    [user]
+    [user],
   )
 
   const value = useMemo(
@@ -255,7 +267,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       logout,
       updateProfile,
     }),
-    [user, checkingSession, connectionError, login, logout, updateProfile]
+    [user, checkingSession, connectionError, login, logout, updateProfile],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

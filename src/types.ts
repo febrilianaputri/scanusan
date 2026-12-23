@@ -33,12 +33,13 @@ export interface Product {
   name: string;
   barcode: string;
   category: string;
-  currentStock: string;
-  minStock: string;
+  currentStock: number;
+  unit: string;
+  minStock: number;
   status: 'good' | 'low' | 'out';
   location: string;
-  supplier: string;
 }
+
 
 export interface Transaction {
   id: string;

@@ -1,14 +1,15 @@
 import { useState, useMemo } from 'react';
 import { useAppData } from '../data/AppDataContext';
-import type { Product, Supplier } from '../types';
+import type { Product } from '../types';
 import { useLanguage } from '../i18n';
+
+type ProductFormInput = Omit<Product, 'id' | 'status'>;
 
 interface AddModalProps {
   onClose: () => void;
-  onSave: (p: Omit<Product, 'id' | 'status'>) => void;
+  onSave: (p: ProductFormInput) => void;
   product?: Product | null;
   existingCategories: string[];
-  suppliers: Supplier[];
 }
 
 function AddModal({
@@ -16,10 +17,9 @@ function AddModal({
   onSave,
   product,
   existingCategories,
-  suppliers,
 }: AddModalProps) {
   const { t } = useLanguage();
-  const [form, setForm] = useState(() =>
+  const [form, setForm] = useState<ProductFormInput>(() =>
     product
       ? {
           name: product.name,
@@ -29,7 +29,6 @@ function AddModal({
           minStock: product.minStock,
           currentStock: product.currentStock,
           location: product.location,
-          supplier: product.supplier,
         }
       : {
           name: '',
@@ -39,27 +38,11 @@ function AddModal({
           minStock: 10,
           currentStock: 0,
           location: '',
-          supplier: '',
         }
   );
 
   const [isCustomCategory, setIsCustomCategory] = useState(false);
   const [customCategory, setCustomCategory] = useState('');
-
-  const supplierOptions = useMemo(() => {
-    const activeNames = suppliers
-      .filter((s) => s.status !== 'inactive' && s.name.trim() !== '')
-      .map((s) => s.name.trim());
-
-    const uniqueNames = Array.from(new Set(activeNames));
-
-    // Jika produk lama punya supplier yang tidak ada di daftar aktif, tetap sertakan agar tidak hilang saat edit
-    if (form.supplier && !uniqueNames.includes(form.supplier)) {
-      return [form.supplier, ...uniqueNames];
-    }
-
-    return uniqueNames;
-  }, [suppliers, form.supplier]);
 
   const handleSave = () => {
     if (!form.name || !form.barcode) return;
@@ -71,7 +54,7 @@ function AddModal({
     onClose();
   };
 
-  const field = (label: string, key: keyof typeof form, type = 'text') => (
+  const field = (label: string, key: keyof ProductFormInput, type = 'text') => (
     <div>
       <label
         className="block text-xs font-semibold mb-1 font-body"
@@ -210,34 +193,6 @@ function AddModal({
           {field('Minimum Stock', 'minStock', 'number')}
           {field('Current Stock', 'currentStock', 'number')}
           {field('Location', 'location')}
-
-          <div>
-            <label
-              className="block text-xs font-semibold mb-1 font-body"
-              style={{ color: 'var(--muted-foreground)' }}
-            >
-              {t('Supplier')}
-            </label>
-            <select
-              value={form.supplier}
-              onChange={(e) => setForm({ ...form, supplier: e.target.value })}
-              className="w-full px-3 py-2.5 rounded-xl text-sm font-body outline-none cursor-pointer"
-              style={{
-                background: 'var(--muted)',
-                border: '1px solid var(--border)',
-                color: 'var(--foreground)',
-              }}
-              onFocus={(e) => (e.target.style.borderColor = 'var(--primary)')}
-              onBlur={(e) => (e.target.style.borderColor = 'var(--border)')}
-            >
-              <option value="">{t('-- Pilih Pemasok --')}</option>
-              {supplierOptions.map((supName) => (
-                <option key={supName} value={supName}>
-                  {supName}
-                </option>
-              ))}
-            </select>
-          </div>
         </div>
         <div
           className="flex gap-3 px-6 py-4"
@@ -334,7 +289,7 @@ export default function Inventory() {
     return matchSearch && matchCat && matchStatus;
   });
 
-  const handleAdd = (productData: Omit<Product, 'id' | 'status'>) => {
+  const handleAdd = (productData: ProductFormInput) => {
     const status: Product['status'] =
       productData.currentStock === 0
         ? 'out'
@@ -350,7 +305,7 @@ export default function Inventory() {
     }));
   };
 
-  const handleSave = (productData: Omit<Product, 'id' | 'status'>) => {
+  const handleSave = (productData: ProductFormInput) => {
     const status: Product['status'] =
       productData.currentStock === 0
         ? 'out'
@@ -474,7 +429,6 @@ export default function Inventory() {
                   'Min Stock',
                   'Status',
                   'Location',
-                  'Supplier',
                   'Actions',
                 ].map((h) => (
                   <th
@@ -548,12 +502,6 @@ export default function Inventory() {
                     >
                       {p.location}
                     </td>
-                    <td
-                      className="px-4 py-3 text-xs"
-                      style={{ color: 'var(--muted-foreground)' }}
-                    >
-                      {p.supplier}
-                    </td>
                     <td className="px-4 py-3">
                       <div className="flex gap-1">
                         <button
@@ -610,7 +558,6 @@ export default function Inventory() {
               ? modalCategories
               : ['Networking', 'General']
           }
-          suppliers={data.suppliers}
           onClose={() => {
             setShowModal(false);
             setEditing(null);

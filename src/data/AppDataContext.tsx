@@ -391,6 +391,7 @@ function mapUserToDb(item: User) {
     name: String(item.name ?? ""),
     email: String(item.email ?? ""),
     role: item.role === "operator" ? "operator" : "admin",
+    status: item.status === "inactive" ? "inactive" : "active",
   }
 }
 
@@ -545,6 +546,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
             name: adminUser.name,
             email: adminUser.email,
             role: adminUser.role,
+            status: adminUser.status,
           })
 
           if (!insertErr) {
@@ -556,6 +558,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
       const nextData = { ...latestData.current, users: userList }
       latestData.current = nextData
       setDataState(nextData)
+      setError(null)
     } catch (err) {
       console.error("Error fetching/syncing users with Supabase:", err)
     }
@@ -585,20 +588,8 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
         return validBarcodes.has(code)
       })
 
-      const validSupplierNames = new Set(
-        nextData.suppliers.map((s) => s.name.trim().toLowerCase())
-      )
-      const cleanedProducts = nextData.products.map((p) => {
-        const supName = String(p.supplier ?? "").trim().toLowerCase()
-        if (supName && !validSupplierNames.has(supName)) {
-          return { ...p, supplier: "" }
-        }
-        return p
-      })
-
       const finalData: AppData = {
         ...nextData,
-        products: cleanedProducts,
         transactions: filteredTransactions,
       }
 

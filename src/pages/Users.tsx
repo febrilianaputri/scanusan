@@ -1,14 +1,30 @@
 import { useEffect, useState } from "react"
+import { createClient } from "@supabase/supabase-js"
 import { useAppData } from "../data/AppDataContext"
 import { useAuth } from "../auth/AuthContext"
 import { supabase } from "../lib/supabase"
 import type { User, UserRole } from "../types"
 import { useLanguage } from "../i18n"
 
+const supabaseUrl = String(import.meta.env.VITE_SUPABASE_URL || "")
+const supabaseAnonKey = String(
+  import.meta.env.VITE_SUPABASE_ANON_KEY ||
+    import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY ||
+    ""
+)
+
+const signUpClient = createClient(supabaseUrl, supabaseAnonKey, {
+  auth: {
+    persistSession: false,
+    autoRefreshToken: false,
+    detectSessionInUrl: false,
+  },
+})
+
 interface EditUserModalProps {
-  user: User;
-  onClose: () => void;
-  onSave: (role: "admin" | "operator") => void;
+  user: User
+  onClose: () => void
+  onSave: (role: "admin" | "operator") => void
 }
 
 function EditUserModal({ user, onClose, onSave }: EditUserModalProps) {
@@ -106,146 +122,10 @@ function EditUserModal({ user, onClose, onSave }: EditUserModalProps) {
   )
 }
 
-interface ResetPasswordModalProps {
-  user: User;
-  onClose: () => void;
-}
-
-function ResetPasswordModal({ user, onClose }: ResetPasswordModalProps) {
-  const { t } = useLanguage()
-  const [password, setPassword] = useState("")
-  const [confirmPassword, setConfirmPassword] = useState("")
-  const [error, setError] = useState("")
-
-  const handleReset = () => {
-    setError("")
-    if (password.length < 12) {
-      setError("Password must be at least 12 characters.")
-      return
-    }
-    if (password !== confirmPassword) {
-      setError("Password confirmation does not match.")
-      return
-    }
-    alert(t("Password successfully reset for {name}").replace("{name}", user.name))
-    onClose()
-  }
-
-  return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-[2px]"
-      style={{ background: "rgba(15, 23, 42, 0.55)" }}
-    >
-      <div
-        className="rounded-2xl w-full max-w-md overflow-hidden shadow-xl"
-        style={{ background: "var(--card)", border: "1px solid var(--border)" }}
-      >
-        <div
-          className="flex items-center justify-between px-6 py-4"
-          style={{ borderBottom: "1px solid var(--border)" }}
-        >
-          <div>
-            <h2
-              className="font-display font-semibold text-base"
-              style={{ color: "var(--foreground)" }}
-            >
-              {t("Reset Password")} - {user.name}
-            </h2>
-            <p className="text-xs mt-0.5" style={{ color: "var(--muted-foreground)" }}>
-              {user.email}
-            </p>
-          </div>
-          <button
-            onClick={onClose}
-            className="w-8 h-8 rounded-lg flex items-center justify-center text-sm transition-opacity hover:opacity-80"
-            style={{ background: "var(--muted)", color: "var(--muted-foreground)" }}
-          >
-            ✕
-          </button>
-        </div>
-        <div className="px-6 py-4 flex flex-col gap-3.5">
-          <div>
-            <label
-              className="block text-xs font-semibold mb-1.5 font-body"
-              style={{ color: "var(--muted-foreground)" }}
-            >
-              {t("New password for {name} (minimum 12 characters)").replace(
-                "{name}",
-                user.name
-              )}
-            </label>
-            <input
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              className="w-full px-3.5 py-2.5 rounded-xl text-sm font-body outline-none"
-              style={{
-                background: "var(--background)",
-                border: "1px solid var(--border)",
-                color: "var(--foreground)",
-              }}
-            />
-          </div>
-          <div>
-            <label
-              className="block text-xs font-semibold mb-1.5 font-body"
-              style={{ color: "var(--muted-foreground)" }}
-            >
-              {t("Re-enter the new password to confirm")}
-            </label>
-            <input
-              type="password"
-              value={confirmPassword}
-              onChange={(e) => setConfirmPassword(e.target.value)}
-              className="w-full px-3.5 py-2.5 rounded-xl text-sm font-body outline-none"
-              style={{
-                background: "var(--background)",
-                border: "1px solid var(--border)",
-                color: "var(--foreground)",
-              }}
-            />
-          </div>
-          {error && (
-            <p className="text-xs font-medium" style={{ color: "var(--danger)" }}>
-              {t(error)}
-            </p>
-          )}
-        </div>
-        <div
-          className="flex gap-3 px-6 py-4"
-          style={{ borderTop: "1px solid var(--border)" }}
-        >
-          <button
-            onClick={onClose}
-            className="flex-1 py-2.5 rounded-xl text-sm font-semibold font-body transition-opacity hover:opacity-85"
-            style={{
-              background: "var(--muted)",
-              color: "var(--foreground)",
-              border: "1px solid var(--border)",
-            }}
-          >
-            {t("Cancel")}
-          </button>
-          <button
-            onClick={handleReset}
-            className="flex-1 py-2.5 rounded-xl text-sm font-semibold font-body transition-opacity hover:opacity-90"
-            style={{
-              background: "var(--primary)",
-              color: "var(--primary-foreground)",
-            }}
-          >
-            {t("Reset Password")}
-          </button>
-        </div>
-      </div>
-    </div>
-  )
-}
-
 interface ConfirmDeleteModalProps {
-  user: User;
-  onClose: () => void;
-  onConfirm: () => void;
+  user: User
+  onClose: () => void
+  onConfirm: () => void
 }
 
 function ConfirmDeleteModal({
@@ -338,10 +218,11 @@ export default function Users({ role }: { role: UserRole }) {
   const { user: authUser } = useAuth()
 
   const [showAddForm, setShowAddForm] = useState(false)
+  const [creating, setCreating] = useState(false)
   const [error, setError] = useState("")
   const [notice, setNotice] = useState("")
+  const [togglingId, setTogglingId] = useState<string | null>(null)
   const [editingUser, setEditingUser] = useState<User | null>(null)
-  const [resettingUser, setResettingUser] = useState<User | null>(null)
   const [deletingUser, setDeletingUser] = useState<User | null>(null)
 
   const normalizedRole = String(role || authUser?.role || "").toLowerCase()
@@ -369,12 +250,16 @@ export default function Users({ role }: { role: UserRole }) {
   const operatorCount = data.users.filter((u) => u.role === "operator").length
   const activeCount = data.users.filter((u) => u.status === "active").length
 
+  const isCurrentUser = (target: User) =>
+    target.id === authUser?.id ||
+    target.email.toLowerCase() === String(authUser?.email || "").toLowerCase()
+
   const addUser = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     const formElement = event.currentTarget
     const form = new FormData(formElement)
     const name = String(form.get("name") ?? "").trim()
-    const email = String(form.get("email") ?? "").trim()
+    const email = String(form.get("email") ?? "").trim().toLowerCase()
     const password = String(form.get("password") ?? "")
     const newRole = form.get("role") as "admin" | "operator"
 
@@ -383,15 +268,51 @@ export default function Users({ role }: { role: UserRole }) {
       return
     }
 
-    const userId = `usr-${Date.now()}`
+    if (!supabaseUrl || !supabaseAnonKey) {
+      setError("Konfigurasi Supabase client belum lengkap.")
+      return
+    }
 
-    const { error: dbErr } = await supabase.from("users").upsert({
-      id: userId,
-      name,
+    setCreating(true)
+    setError("")
+
+    const { data: authData, error: authErr } = await signUpClient.auth.signUp({
       email,
       password,
-      role: newRole,
+      options: {
+        data: {
+          name,
+          role: newRole,
+        },
+      },
     })
+
+    if (authErr) {
+      console.error("Gagal mendaftarkan akun di Supabase Auth:", authErr)
+      setCreating(false)
+      setError(authErr.message || "The account could not be created.")
+      return
+    }
+
+    const userId = authData.user?.id
+    if (!userId) {
+      setCreating(false)
+      setError("Akun Auth dibuat tetapi ID pengguna tidak tersedia.")
+      return
+    }
+
+    const { error: dbErr } = await supabase.from("users").upsert(
+      {
+        id: userId,
+        name,
+        email,
+        role: newRole,
+        status: "active",
+      },
+      { onConflict: "id" }
+    )
+
+    setCreating(false)
 
     if (dbErr) {
       console.error("Gagal menyimpan profil ke public.users:", dbErr)
@@ -406,26 +327,90 @@ export default function Users({ role }: { role: UserRole }) {
     setError("")
     setNotice(
       language === "id"
-        ? `Pengguna baru ${name} (${email}) berhasil dibuat dan siap login.`
-        : `New user ${name} (${email}) created and ready to sign in.`
+        ? `Pengguna baru ${name} (${email}) terdaftar di Authentication & siap login.`
+        : `New user ${name} (${email}) registered in Authentication and ready to sign in.`
     )
     setTimeout(() => setNotice(""), 3500)
   }
 
-  const handleUpdateRole = (newRole: "admin" | "operator") => {
-    if (!editingUser) return
+  const handleToggleStatus = async (targetUser: User) => {
+    if (isCurrentUser(targetUser)) {
+      alert(
+        language === "id"
+          ? "Anda tidak dapat menonaktifkan akun yang sedang digunakan."
+          : "You cannot deactivate your own active account."
+      )
+      return
+    }
+
+    const nextStatus = targetUser.status === "active" ? "inactive" : "active"
+    setTogglingId(targetUser.id)
+
+    const { error: statusErr } = await supabase
+      .from("users")
+      .update({ status: nextStatus })
+      .eq("id", targetUser.id)
+
+    setTogglingId(null)
+
+    if (statusErr) {
+      console.error("Gagal mengubah status pengguna:", statusErr)
+      alert(t("The server is having problems. Please try again later."))
+      return
+    }
+
     setData((current) => ({
       ...current,
       users: current.users.map((u) =>
-        u.id === editingUser.id
-          ? { ...u, role: newRole, lastActivity: "Just now" }
-          : u
+        u.id === targetUser.id ? { ...u, status: nextStatus } : u
+      ),
+    }))
+
+    setNotice(
+      language === "id"
+        ? nextStatus === "active"
+          ? `Akun ${targetUser.name} berhasil diaktifkan kembali.`
+          : `Akun ${targetUser.name} berhasil dinonaktifkan.`
+        : nextStatus === "active"
+        ? `${targetUser.name}'s account has been activated.`
+        : `${targetUser.name}'s account has been deactivated.`
+    )
+    setTimeout(() => setNotice(""), 3500)
+  }
+
+  const handleUpdateRole = async (newRole: "admin" | "operator") => {
+    if (!editingUser) return
+
+    const { error: roleErr } = await supabase
+      .from("users")
+      .update({ role: newRole })
+      .eq("id", editingUser.id)
+
+    if (roleErr) {
+      console.error("Gagal memperbarui peran pengguna:", roleErr)
+      alert(t("The server is having problems. Please try again later."))
+      return
+    }
+
+    setData((current) => ({
+      ...current,
+      users: current.users.map((u) =>
+        u.id === editingUser.id ? { ...u, role: newRole } : u
       ),
     }))
     setEditingUser(null)
   }
 
   const handleDeleteUser = async (targetUser: User) => {
+    if (isCurrentUser(targetUser)) {
+      alert(
+        language === "id"
+          ? "Anda tidak dapat menghapus akun yang sedang digunakan."
+          : "You cannot delete your own active account."
+      )
+      return
+    }
+
     const { error: delErr } = await supabase
       .from("users")
       .delete()
@@ -615,13 +600,14 @@ export default function Users({ role }: { role: UserRole }) {
             )}
             <button
               type="submit"
-              className="ml-auto px-5 py-2.5 rounded-xl text-sm font-semibold transition-opacity hover:opacity-90"
+              disabled={creating}
+              className="ml-auto px-5 py-2.5 rounded-xl text-sm font-semibold transition-opacity hover:opacity-90 disabled:opacity-50"
               style={{
                 background: "var(--primary)",
                 color: "var(--primary-foreground)",
               }}
             >
-              {t("Create employee account")}
+              {creating ? t("Saving...") : t("Create employee account")}
             </button>
           </div>
         </form>
@@ -676,10 +662,9 @@ export default function Users({ role }: { role: UserRole }) {
                 </tr>
               ) : (
                 data.users.map((u) => {
-                  const activityLabel =
-                    u.lastActivity && u.lastActivity !== "-"
-                      ? t(u.lastActivity)
-                      : t(u.status === "active" ? "Active session" : "Inactive")
+                  const isActive = u.status === "active"
+                  const selfAccount = isCurrentUser(u)
+                  const activityLabel = isActive ? t("Registered") : "—"
 
                   return (
                     <tr
@@ -734,7 +719,7 @@ export default function Users({ role }: { role: UserRole }) {
                         <span
                           className="text-xs px-2.5 py-1 rounded-full font-semibold inline-block"
                           style={
-                            u.status === "active"
+                            isActive
                               ? {
                                   background: "rgba(106,168,79,0.13)",
                                   color: "var(--success)",
@@ -745,7 +730,7 @@ export default function Users({ role }: { role: UserRole }) {
                                 }
                           }
                         >
-                          {t(u.status === "active" ? "Active" : "Inactive")}
+                          {t(isActive ? "Active" : "Inactive")}
                         </span>
                       </td>
                       <td
@@ -767,18 +752,38 @@ export default function Users({ role }: { role: UserRole }) {
                             {t("Edit")}
                           </button>
                           <button
-                            onClick={() => setResettingUser(u)}
-                            className="px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-opacity hover:opacity-85"
-                            style={{
-                              background: "var(--muted)",
-                              color: "var(--primary)",
-                            }}
+                            onClick={() => handleToggleStatus(u)}
+                            disabled={selfAccount || togglingId === u.id}
+                            title={
+                              selfAccount
+                                ? language === "id"
+                                  ? "Akun yang sedang aktif digunakan tidak dapat dinonaktifkan"
+                                  : "Cannot deactivate your own active account"
+                                : undefined
+                            }
+                            className="px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-opacity hover:opacity-85 disabled:opacity-40 disabled:cursor-not-allowed"
+                            style={
+                              isActive
+                                ? {
+                                    background: "rgba(233,180,76,0.16)",
+                                    color: "var(--warning)",
+                                  }
+                                : {
+                                    background: "rgba(106,168,79,0.14)",
+                                    color: "var(--success)",
+                                  }
+                            }
                           >
-                            {t("Reset Password")}
+                            {isActive
+                              ? t("Disable")
+                              : language === "id"
+                              ? "Aktifkan"
+                              : "Activate"}
                           </button>
                           <button
                             onClick={() => setDeletingUser(u)}
-                            className="px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-opacity hover:opacity-85"
+                            disabled={selfAccount}
+                            className="px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-opacity hover:opacity-85 disabled:opacity-40 disabled:cursor-not-allowed"
                             style={{
                               background: "rgba(217,83,79,0.11)",
                               color: "var(--danger)",
@@ -802,13 +807,6 @@ export default function Users({ role }: { role: UserRole }) {
           user={editingUser}
           onClose={() => setEditingUser(null)}
           onSave={handleUpdateRole}
-        />
-      )}
-
-      {resettingUser && (
-        <ResetPasswordModal
-          user={resettingUser}
-          onClose={() => setResettingUser(null)}
         />
       )}
 

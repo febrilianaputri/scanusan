@@ -141,6 +141,7 @@ const translations: Record<string, string> = {
   Today: "Hari ini",
   Local: "Lokal",
   Active: "Aktif",
+  Registered: "Terdaftar",
   "Search products...": "Cari produk...",
   "Add Product": "Tambah Produk",
   Edit: "Ubah",

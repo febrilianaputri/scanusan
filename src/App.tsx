@@ -14,15 +14,9 @@ import Inventory from "./pages/Inventory"
 
 import Transactions from "./pages/Transactions"
 
-import StockTransaction from "./pages/StockTransaction"
-
-import IoTScanner from "./pages/IoTScanner"
-
 import ScanActivity from "./pages/ScanActivity"
 
 import Reports from "./pages/Reports"
-
-import Suppliers from "./pages/Suppliers"
 
 import Users from "./pages/Users"
 
@@ -41,7 +35,7 @@ import { AppDataProvider, useAppData } from "./data/AppDataContext"
 import { clearLegacyBrowserData } from "./lib/legacy-inventory"
 import { LanguageProvider, useLanguage } from "./i18n"
 
-const adminPages: Page[] = ["reports", "suppliers", "users", "settings"]
+const adminPages: Page[] = ["reports", "users", "settings"]
 
 export default function App() {
   const [theme, setTheme] = useState<Theme>(() =>
@@ -199,6 +193,16 @@ function AuthenticatedApplication({
   }, [user.role, page])
 
   const navigate = (nextPage: Page) => {
+    if (
+      nextPage === ("iot-scanner" as Page) ||
+      nextPage === ("stock-transaction" as Page) ||
+      nextPage === ("suppliers" as Page)
+    ) {
+      setNotice("")
+      setPage("dashboard")
+      return
+    }
+
     if (adminPages.includes(nextPage) && user.role !== "admin") {
       setNotice("403 — You do not have permission to open this page.")
       setPage("dashboard")
@@ -222,20 +226,11 @@ function AuthenticatedApplication({
       case "transactions":
         return <Transactions />
 
-      case "stock-transaction":
-        return <StockTransaction />
-
-      case "iot-scanner":
-        return <IoTScanner />
-
       case "scan-activity":
         return <ScanActivity />
 
       case "reports":
         return <Reports />
-
-      case "suppliers":
-        return <Suppliers />
 
       case "users":
         return <Users role={user.role} />
@@ -260,6 +255,8 @@ function AuthenticatedApplication({
         return <Dashboard />
     }
   }
+
+  const activeBanner = notice || authError || (page !== "users" ? dataError : "")
 
   return (
     <div
@@ -287,7 +284,7 @@ function AuthenticatedApplication({
 
         <main className="flex-1 pt-[70px]">
           <div className="p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto w-full">
-            {(dataError || notice || authError) && (
+            {activeBanner && (
               <div
                 role="alert"
                 className="mb-4 rounded-xl px-4 py-3 text-sm"
@@ -297,7 +294,7 @@ function AuthenticatedApplication({
                   color: "var(--danger)",
                 }}
               >
-                {t(dataError || notice || authError)}
+                {t(activeBanner)}
               </div>
             )}
             {dataLoading ? (
@@ -313,20 +310,6 @@ function AuthenticatedApplication({
           </div>
         </main>
       </div>
-
-      {page !== "stock-transaction" && (
-        <button
-          onClick={() => navigate("stock-transaction")}
-          className="fixed bottom-6 right-6 z-40 flex items-center gap-2 px-5 py-3 rounded-2xl shadow-lg font-semibold text-sm font-body transition-all hover:scale-105 cursor-pointer"
-          style={{
-            background: "var(--primary)",
-            color: "var(--primary-foreground)",
-          }}
-        >
-          <span className="text-lg">📡</span>
-          <span className="hidden sm:inline">{t("Stock Transaction")}</span>
-        </button>
-      )}
     </div>
   )
 }

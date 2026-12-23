@@ -9,14 +9,6 @@ interface ProfileProps {
   ) => Promise<void>
 }
 
-const activity = [
-  { time: "10:32", action: "Stock Out — CAT6 Cable" },
-  { time: "09:45", action: "Updated product — RJ45 Connector" },
-  { time: "09:12", action: "Stock In — Fiber Optic Patch" },
-  { time: "Yesterday", action: "Logged in" },
-  { time: "Yesterday", action: "Generated report — Stock Movement" },
-]
-
 export default function Profile({ user, onUpdate }: ProfileProps) {
   const { t } = useLanguage()
   const [editing, setEditing] = useState(false)
@@ -53,7 +45,6 @@ export default function Profile({ user, onUpdate }: ProfileProps) {
     }
   }
 
-  // Helper render field agar tidak re-mount elemen input
   const renderField = (label: string, field: keyof typeof form, isEmail = false) => (
     <div className="flex flex-col gap-1.5">
       <label
@@ -97,7 +88,7 @@ export default function Profile({ user, onUpdate }: ProfileProps) {
             color: "var(--success)",
           }}
         >
-          ✓ Profile updated successfully
+          ✓ {t("Profile updated successfully")}
         </div>
       )}
       {error && (
@@ -175,9 +166,8 @@ export default function Profile({ user, onUpdate }: ProfileProps) {
           </div>
         </div>
 
-        {/* Info + activity */}
+        {/* Personal info */}
         <div className="lg:col-span-2 flex flex-col gap-4">
-          {/* Personal info */}
           <div
             className="rounded-2xl p-6"
             style={{
@@ -243,55 +233,6 @@ export default function Profile({ user, onUpdate }: ProfileProps) {
               {renderField("Phone Number", "phone")}
               {renderField("Position", "position")}
               {renderField("Department", "department")}
-            </div>
-          </div>
-
-          {/* Activity */}
-          <div
-            className="rounded-2xl p-6"
-            style={{
-              background: "var(--card)",
-              border: "1px solid var(--border)",
-            }}
-          >
-            <h2
-              className="font-display font-semibold text-base mb-4"
-              style={{ color: "var(--foreground)" }}
-            >
-              {t("Recent Activity")}
-            </h2>
-            <div className="flex flex-col gap-2">
-              {activity.map((a, i) => (
-                <div
-                  key={i}
-                  className="flex items-start gap-3 py-2"
-                  style={{
-                    borderBottom:
-                      i < activity.length - 1
-                        ? "1px solid var(--border)"
-                        : "none",
-                  }}
-                >
-                  <div
-                    className="w-2 h-2 rounded-full mt-1.5 shrink-0"
-                    style={{ background: "var(--primary)" }}
-                  />
-                  <div className="flex-1">
-                    <div
-                      className="text-sm font-body"
-                      style={{ color: "var(--foreground)" }}
-                    >
-                      {t(a.action)}
-                    </div>
-                  </div>
-                  <div
-                    className="text-xs font-mono"
-                    style={{ color: "var(--muted-foreground)" }}
-                  >
-                    {a.time}
-                  </div>
-                </div>
-              ))}
             </div>
           </div>
         </div>
