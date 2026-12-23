@@ -64,59 +64,8 @@ function computeProductStatus(
   return "good"
 }
 
-function resolveSupplierId(
-  rawSupplier: unknown,
-  suppliers: Supplier[]
-): string | null {
-  const val = String(rawSupplier ?? "").trim()
-  if (!val) return null
-
-  const byId = suppliers.find((s) => String(s.id) === val)
-  if (byId) return String(byId.id)
-
-  const byName = suppliers.find(
-    (s) => s.name.trim().toLowerCase() === val.toLowerCase()
-  )
-  if (byName) return String(byName.id)
-
-  return null
-}
-
-function resolveSupplierName(
-  row: Record<string, unknown>,
-  suppliers: Supplier[]
-): string {
-  const joinedSupplier = row.suppliers as
-    | { id?: string; name?: string }
-    | Array<{ id?: string; name?: string }>
-    | null
-    | undefined
-
-  if (Array.isArray(joinedSupplier) && joinedSupplier[0]?.name) {
-    return String(joinedSupplier[0].name)
-  }
-  if (
-    joinedSupplier &&
-    !Array.isArray(joinedSupplier) &&
-    joinedSupplier.name
-  ) {
-    return String(joinedSupplier.name)
-  }
-
-  const supplierId = String(row.supplier_id ?? row.supplierId ?? "").trim()
-  if (supplierId) {
-    const matched = suppliers.find((s) => String(s.id) === supplierId)
-    if (matched) return matched.name
-  }
-
-  return row.supplier ? String(row.supplier) : ""
-}
-
 // --- HELPER MAPPING PRODUCT ---
-function mapProductFromDb(
-  row: Record<string, unknown>,
-  suppliers: Supplier[] = []
-): Product {
+function mapProductFromDb(row: Record<string, unknown>): Product {
   const stockVal = Number(
     row.current_stock ?? row.currentStock ?? row.stock ?? 0
   )
@@ -132,11 +81,10 @@ function mapProductFromDb(
     minStock: minStockVal,
     status: computeProductStatus(stockVal, minStockVal, row.status),
     location: row.location ? String(row.location) : "",
-    supplier: resolveSupplierName(row, suppliers),
   }
 }
 
-function mapProductToDb(item: Product, suppliers: Supplier[] = []) {
+function mapProductToDb(item: Product) {
   const p = item as unknown as Record<string, unknown>
   const stockVal = Number(item.currentStock ?? p.stock ?? 0)
   const minStockVal = Number(item.minStock ?? p.min_stock ?? 5)
@@ -144,8 +92,6 @@ function mapProductToDb(item: Product, suppliers: Supplier[] = []) {
     item.barcode || p.sku || item.id || "BARCODE-UNKNOWN"
   ).trim()
   const locationValue = String(item.location ?? p.location ?? "").trim()
-  const supplierInput =
-    item.supplier ?? p.supplier_id ?? p.supplierId ?? p.supplier ?? ""
 
   return {
     id: String(item.id),
@@ -156,7 +102,6 @@ function mapProductToDb(item: Product, suppliers: Supplier[] = []) {
     min_stock: minStockVal,
     unit: item.unit ? String(item.unit) : "pcs",
     location: locationValue ? locationValue : null,
-    supplier_id: resolveSupplierId(supplierInput, suppliers),
     updated_at: new Date().toISOString(),
   }
 }
@@ -413,7 +358,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
         await Promise.all([
           supabase
             .from("products")
-            .select("*, suppliers(id, name)")
+            .select("*")
             .order("name", { ascending: true }),
           supabase
             .from("transactions")
@@ -433,7 +378,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
           )
 
       const mappedProducts: Product[] = (productsRes.data ?? []).map((row) =>
-        mapProductFromDb(row as Record<string, unknown>, mappedSuppliers)
+        mapProductFromDb(row as Record<string, unknown>)
       )
 
       const enrichedTransactions = enrichTransactionsWithProducts(
@@ -661,12 +606,9 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
         if (finalData.products.length > 0) {
           const { error: prodErr } = await supabase
             .from("products")
-            .upsert(
-              finalData.products.map((item) =>
-                mapProductToDb(item, finalData.suppliers)
-              ),
-              { onConflict: "id" }
-            )
+            .upsert(finalData.products.map(mapProductToDb), {
+              onConflict: "id",
+            })
           if (prodErr) throw prodErr
         }
 
